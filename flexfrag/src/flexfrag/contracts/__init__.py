@@ -1,5 +1,6 @@
 """Normalized contracts shared by adapters, policies, and the simulator."""
 
+from flexfrag.contracts.allocation import Allocation, ReplicaPlacement
 from flexfrag.contracts.cluster import (
     AttributeValue,
     ClusterSpec,
@@ -11,6 +12,7 @@ from flexfrag.contracts.cluster import (
 from flexfrag.contracts.workload import JobConfiguration, JobSpec
 
 __all__ = [
+    "Allocation",
     "AttributeValue",
     "ClusterSpec",
     "ContractModel",
@@ -19,4 +21,5 @@ __all__ = [
     "JobConfiguration",
     "JobSpec",
     "NodeSpec",
+    "ReplicaPlacement",
 ]
