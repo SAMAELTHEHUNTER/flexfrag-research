@@ -1,0 +1,268 @@
+{
+  "$defs": {
+    "JobConfiguration": {
+      "additionalProperties": false,
+      "description": "One valid resource and performance configuration for a job.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "configuration_id": {
+          "minLength": 1,
+          "title": "Configuration Id",
+          "type": "string"
+        },
+        "gpu_type": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu Type"
+        },
+        "replicas": {
+          "minimum": 1,
+          "title": "Replicas",
+          "type": "integer"
+        },
+        "gpu_milli_per_replica": {
+          "default": 1000,
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Gpu Milli Per Replica",
+          "type": "integer"
+        },
+        "cpu_millicores_per_replica": {
+          "minimum": 0,
+          "title": "Cpu Millicores Per Replica",
+          "type": "integer"
+        },
+        "memory_mib_per_replica": {
+          "minimum": 0,
+          "title": "Memory Mib Per Replica",
+          "type": "integer"
+        },
+        "global_batch_size": {
+          "exclusiveMinimum": 0,
+          "title": "Global Batch Size",
+          "type": "integer"
+        },
+        "local_batch_size": {
+          "exclusiveMinimum": 0,
+          "title": "Local Batch Size",
+          "type": "integer"
+        },
+        "accumulation_steps": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Accumulation Steps",
+          "type": "integer"
+        },
+        "predicted_throughput_steps_per_second": {
+          "minimum": 0.0,
+          "title": "Predicted Throughput Steps Per Second",
+          "type": "number"
+        },
+        "predicted_goodput_samples_per_second": {
+          "minimum": 0.0,
+          "title": "Predicted Goodput Samples Per Second",
+          "type": "number"
+        },
+        "prediction_uncertainty": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Prediction Uncertainty",
+          "type": "number"
+        },
+        "interference_sensitivity": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Interference Sensitivity",
+          "type": "number"
+        },
+        "energy_joules_per_step": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Energy Joules Per Step"
+        },
+        "attributes": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Attributes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "configuration_id",
+        "replicas",
+        "cpu_millicores_per_replica",
+        "memory_mib_per_replica",
+        "global_batch_size",
+        "local_batch_size",
+        "predicted_throughput_steps_per_second",
+        "predicted_goodput_samples_per_second"
+      ],
+      "title": "JobConfiguration",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One submitted workload with multiple valid configurations.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1",
+      "default": "0.1",
+      "enum": [
+        "0.1"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "job_id": {
+      "minLength": 1,
+      "title": "Job Id",
+      "type": "string"
+    },
+    "application": {
+      "minLength": 1,
+      "title": "Application",
+      "type": "string"
+    },
+    "submission_time_s": {
+      "minimum": 0.0,
+      "title": "Submission Time S",
+      "type": "number"
+    },
+    "total_steps": {
+      "exclusiveMinimum": 0,
+      "title": "Total Steps",
+      "type": "integer"
+    },
+    "min_replicas": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Min Replicas",
+      "type": "integer"
+    },
+    "max_replicas": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Max Replicas",
+      "type": "integer"
+    },
+    "priority": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Priority",
+      "type": "integer"
+    },
+    "fairness_weight": {
+      "default": 1.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Fairness Weight",
+      "type": "number"
+    },
+    "interference_class": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Interference Class"
+    },
+    "deadline_s": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Deadline S"
+    },
+    "configurations": {
+      "items": {
+        "$ref": "#/$defs/JobConfiguration"
+      },
+      "minItems": 1,
+      "title": "Configurations",
+      "type": "array"
+    },
+    "attributes": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Attributes",
+      "type": "object"
+    }
+  },
+  "required": [
+    "job_id",
+    "application",
+    "submission_time_s",
+    "total_steps",
+    "configurations"
+  ],
+  "title": "JobSpec",
+  "type": "object"
+}

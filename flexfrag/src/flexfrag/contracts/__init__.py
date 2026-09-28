@@ -8,6 +8,7 @@ from flexfrag.contracts.cluster import (
     Identifier,
     NodeSpec,
 )
+from flexfrag.contracts.workload import JobConfiguration, JobSpec
 
 __all__ = [
     "AttributeValue",
@@ -15,6 +16,7 @@ __all__ = [
     "ContractModel",
     "GPUDeviceSpec",
     "Identifier",
+    "JobConfiguration",
+    "JobSpec",
     "NodeSpec",
 ]
-
