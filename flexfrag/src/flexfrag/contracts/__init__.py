@@ -9,10 +9,17 @@ from flexfrag.contracts.cluster import (
     Identifier,
     NodeSpec,
 )
+from flexfrag.contracts.validation import (
+    AllocationValidationError,
+    find_gpu_device,
+    validate_active_allocations,
+    validate_allocation,
+)
 from flexfrag.contracts.workload import JobConfiguration, JobSpec
 
 __all__ = [
     "Allocation",
+    "AllocationValidationError",
     "AttributeValue",
     "ClusterSpec",
     "ContractModel",
@@ -22,4 +29,7 @@ __all__ = [
     "JobSpec",
     "NodeSpec",
     "ReplicaPlacement",
+    "find_gpu_device",
+    "validate_active_allocations",
+    "validate_allocation",
 ]

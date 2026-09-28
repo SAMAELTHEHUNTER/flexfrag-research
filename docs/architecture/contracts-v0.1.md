@@ -160,6 +160,35 @@ A scheduling decision contains:
 - Minimum replicas cannot exceed maximum replicas.
 - Every allocation must reference an existing job configuration and device.
 
+## Cross-contract feasibility validation
+
+Pydantic validates the internal structure of each individual contract.
+Cross-contract checks are implemented separately because they require cluster,
+workload, and allocation information at the same time.
+
+`validate_allocation` checks one allocation against its associated job and
+cluster:
+
+- The allocation references the expected job.
+- The selected configuration exists in the job.
+- The number of placements equals the configuration replica count.
+- Each placement reserves the CPU, memory, and milliGPU required by the
+  selected configuration.
+- Every referenced node and GPU device exists.
+- The physical GPU type matches the selected job configuration.
+- The allocation does not exceed node or device capacity.
+
+`validate_active_allocations` checks the complete active allocation set:
+
+- Allocation identifiers are unique.
+- A job has at most one active allocation.
+- Every allocated job exists.
+- Combined CPU and memory reservations do not exceed node capacity.
+- Combined fractional or full GPU reservations do not exceed device capacity.
+
+These validators do not modify simulator state. The simulation engine must run
+them before accepting a scheduling decision.
+
 ## Versioning
 
 Serialized contracts include `schema_version`. Breaking changes require a new
