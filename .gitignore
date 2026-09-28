@@ -1,0 +1,51 @@
+# Independent upstream repositories
+/upstream/
+
+# Reproduction outputs and large simulator logs
+/reproduction/
+
+# Generated datasets and results
+/data/*
+!/data/README.md
+/results/*
+!/results/README.md
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
+
+# Builds and packages
+build/
+dist/
+*.egg-info/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+*~
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local VPN installer/runtime artifacts
+/.sentry-native/
+/hiddify.deb

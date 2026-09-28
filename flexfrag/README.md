@@ -1,0 +1,44 @@
+# FlexFrag Simulator
+
+FlexFrag is an independent research simulator for unified deep-learning workload
+scheduling across heterogeneous GPU clusters.
+
+The project combines concepts from:
+
+- Sia: heterogeneous GPU configurations and goodput-aware scheduling
+- Synergy: CPU and memory sensitivity and resource tuning
+- FGD: GPU placement and fragmentation-aware scheduling
+
+The upstream repositories remain pinned and unmodified. FlexFrag uses normalized
+contracts and adapters instead of directly merging their source code.
+
+## Planned capabilities
+
+- Heterogeneous GPU types and placement configurations
+- CPU, memory, and GPU resource demands
+- Goodput and training-progress models
+- GPU fragmentation costs
+- Interference and uncertainty models
+- Fairness, migration costs, and allocation hysteresis
+- Small-scale MILP reference solver
+- Scalable online heuristic
+- Baseline and ablation comparisons
+
+## Project layout
+
+- `src/flexfrag/contracts`: normalized domain models and validation
+- `src/flexfrag/adapters`: Sia, Synergy, and FGD input adapters
+- `src/flexfrag/simulator`: event-driven simulation engine
+- `src/flexfrag/policies`: scheduling policies and baselines
+- `src/flexfrag/metrics`: evaluation metrics
+- `src/flexfrag/cli`: command-line interface
+- `schemas`: serialized schema definitions
+- `tests`: unit and integration tests
+
+## Development environment
+
+FlexFrag uses Python 3.10 in a pinned Docker environment.
+
+```bash
+docker build --pull=false -t flexfrag/core:0.1.0 .
+docker run --rm flexfrag/core:0.1.0 pytest

@@ -1,0 +1,3 @@
+70277a9b4da18cb97020749fbf10b794221e0775f9b88e589bae2b8609470957  flexfrag/Dockerfile
+29a6e8ae4d302ffaab435842f48a26d333af94bbc98ecfffa265ec32c3d18d78  flexfrag/pyproject.toml
+625b7affe9f2ce36926e7ad791ebbbf750fb26593515699052fb7efc32796e28  flexfrag/.dockerignore
