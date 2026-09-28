@@ -9,6 +9,12 @@ from flexfrag.contracts.cluster import (
     Identifier,
     NodeSpec,
 )
+from flexfrag.contracts.scheduling import (
+    JobRuntimeState,
+    JobStatus,
+    SchedulingDecision,
+    SchedulingRound,
+)
 from flexfrag.contracts.validation import (
     AllocationValidationError,
     find_gpu_device,
@@ -26,9 +32,13 @@ __all__ = [
     "GPUDeviceSpec",
     "Identifier",
     "JobConfiguration",
+    "JobRuntimeState",
     "JobSpec",
+    "JobStatus",
     "NodeSpec",
     "ReplicaPlacement",
+    "SchedulingDecision",
+    "SchedulingRound",
     "find_gpu_device",
     "validate_active_allocations",
     "validate_allocation",

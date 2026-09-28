@@ -1,0 +1,286 @@
+{
+  "$defs": {
+    "Allocation": {
+      "additionalProperties": false,
+      "description": "One selected job configuration and its replica placements.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "allocation_id": {
+          "minLength": 1,
+          "title": "Allocation Id",
+          "type": "string"
+        },
+        "job_id": {
+          "minLength": 1,
+          "title": "Job Id",
+          "type": "string"
+        },
+        "configuration_id": {
+          "minLength": 1,
+          "title": "Configuration Id",
+          "type": "string"
+        },
+        "timestamp_s": {
+          "minimum": 0.0,
+          "title": "Timestamp S",
+          "type": "number"
+        },
+        "placements": {
+          "items": {
+            "$ref": "#/$defs/ReplicaPlacement"
+          },
+          "minItems": 1,
+          "title": "Placements",
+          "type": "array"
+        },
+        "expected_throughput_steps_per_second": {
+          "minimum": 0.0,
+          "title": "Expected Throughput Steps Per Second",
+          "type": "number"
+        },
+        "expected_goodput_samples_per_second": {
+          "minimum": 0.0,
+          "title": "Expected Goodput Samples Per Second",
+          "type": "number"
+        },
+        "migration_cost_s": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Migration Cost S",
+          "type": "number"
+        },
+        "restart_cost_s": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Restart Cost S",
+          "type": "number"
+        },
+        "generation": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Generation",
+          "type": "integer"
+        },
+        "attributes": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Attributes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "allocation_id",
+        "job_id",
+        "configuration_id",
+        "timestamp_s",
+        "placements",
+        "expected_throughput_steps_per_second",
+        "expected_goodput_samples_per_second"
+      ],
+      "title": "Allocation",
+      "type": "object"
+    },
+    "ReplicaPlacement": {
+      "additionalProperties": false,
+      "description": "Resources reserved for one replica on one cluster node.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "replica_index": {
+          "minimum": 0,
+          "title": "Replica Index",
+          "type": "integer"
+        },
+        "node_id": {
+          "minLength": 1,
+          "title": "Node Id",
+          "type": "string"
+        },
+        "gpu_device_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu Device Id"
+        },
+        "cpu_millicores": {
+          "minimum": 0,
+          "title": "Cpu Millicores",
+          "type": "integer"
+        },
+        "memory_mib": {
+          "minimum": 0,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "gpu_milli": {
+          "default": 0,
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Gpu Milli",
+          "type": "integer"
+        },
+        "attributes": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Attributes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "replica_index",
+        "node_id",
+        "cpu_millicores",
+        "memory_mib"
+      ],
+      "title": "ReplicaPlacement",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Normalized output returned by a scheduling policy.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1",
+      "default": "0.1",
+      "enum": [
+        "0.1"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "decision_id": {
+      "minLength": 1,
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "round_id": {
+      "minLength": 1,
+      "title": "Round Id",
+      "type": "string"
+    },
+    "timestamp_s": {
+      "minimum": 0.0,
+      "title": "Timestamp S",
+      "type": "number"
+    },
+    "allocations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Allocation"
+      },
+      "title": "Allocations",
+      "type": "array"
+    },
+    "preempt_job_ids": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Preempt Job Ids",
+      "type": "array"
+    },
+    "pending_job_ids": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Pending Job Ids",
+      "type": "array"
+    },
+    "objective_components": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Objective Components",
+      "type": "object"
+    },
+    "diagnostics": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Diagnostics",
+      "type": "object"
+    }
+  },
+  "required": [
+    "decision_id",
+    "round_id",
+    "timestamp_s"
+  ],
+  "title": "SchedulingDecision",
+  "type": "object"
+}

@@ -115,6 +115,19 @@ Allocations must not exceed node or device capacity.
 
 ## Scheduler input
 
+This input is implemented by `SchedulingRound`. Each included job must have
+exactly one `JobRuntimeState`, which records its lifecycle status, completed
+work, attained service, observed throughput and goodput, interference,
+restarts, migrations, and last transition time.
+
+A scheduling round also enforces:
+
+- Jobs cannot appear before their submission time.
+- Completed work cannot exceed the job's total work.
+- Transition timestamps cannot be in the future.
+- Running jobs must match the jobs with active allocations.
+- Active allocations must pass cross-contract feasibility validation.
+
 Each scheduling round receives:
 
 - current time
@@ -127,6 +140,18 @@ Each scheduling round receives:
 - scheduling history
 
 ## Scheduler output
+
+This output is implemented by `SchedulingDecision`. A decision represents the
+desired allocation and action set for one scheduling round.
+
+A scheduling decision enforces:
+
+- Allocation identifiers are unique.
+- A job cannot receive multiple allocations in one decision.
+- Preemption and pending-job identifiers cannot contain duplicates.
+- Allocated, preempted, and deliberately pending job sets are disjoint.
+- Objective-component names cannot be blank.
+- Objective-component values must be finite.
 
 A scheduling decision contains:
 
