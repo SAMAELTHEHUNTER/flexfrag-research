@@ -1,0 +1,207 @@
+{
+  "$defs": {
+    "GPUDeviceSpec": {
+      "additionalProperties": false,
+      "description": "One independently allocatable physical GPU device.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "device_id": {
+          "minLength": 1,
+          "title": "Device Id",
+          "type": "string"
+        },
+        "gpu_type": {
+          "minLength": 1,
+          "title": "Gpu Type",
+          "type": "string"
+        },
+        "memory_mib": {
+          "exclusiveMinimum": 0,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "capacity_milli": {
+          "default": 1000,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Capacity Milli",
+          "type": "integer"
+        },
+        "attributes": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Attributes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "device_id",
+        "gpu_type",
+        "memory_mib"
+      ],
+      "title": "GPUDeviceSpec",
+      "type": "object"
+    },
+    "NodeSpec": {
+      "additionalProperties": false,
+      "description": "Allocatable resources belonging to one cluster node.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "node_id": {
+          "minLength": 1,
+          "title": "Node Id",
+          "type": "string"
+        },
+        "rack_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rack Id"
+        },
+        "cpu_millicores": {
+          "minimum": 0,
+          "title": "Cpu Millicores",
+          "type": "integer"
+        },
+        "memory_mib": {
+          "minimum": 0,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "gpus": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GPUDeviceSpec"
+          },
+          "title": "Gpus",
+          "type": "array"
+        },
+        "attributes": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Attributes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "node_id",
+        "cpu_millicores",
+        "memory_mib"
+      ],
+      "title": "NodeSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Complete immutable cluster description.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1",
+      "default": "0.1",
+      "enum": [
+        "0.1"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "cluster_id": {
+      "minLength": 1,
+      "title": "Cluster Id",
+      "type": "string"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/NodeSpec"
+      },
+      "minItems": 1,
+      "title": "Nodes",
+      "type": "array"
+    },
+    "attributes": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Attributes",
+      "type": "object"
+    }
+  },
+  "required": [
+    "cluster_id",
+    "nodes"
+  ],
+  "title": "ClusterSpec",
+  "type": "object"
+}
