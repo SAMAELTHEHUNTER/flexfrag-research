@@ -224,11 +224,36 @@ For a completion-only boundary, it returns an empty tuple. The existing
 A zero-throughput running job has no completion boundary but can still advance
 when another external event moves simulation time forward.
 
+## Policy execution
+
+`SimulationEngine` can optionally receive a `SchedulingPolicy`. After reaching
+each submission or completion boundary, the engine:
+
+1. Advances running-job progress to the boundary timestamp.
+2. Applies all external events at that timestamp.
+3. Converts the resulting candidate state into a `SchedulingRound`.
+4. Invokes the configured policy.
+5. Validates and applies the returned `SchedulingDecision`.
+6. Publishes the resulting state and records the decision.
+
+The policy therefore observes all progress and events from the current
+boundary before making its decision. Applying a decision increments the
+scheduling-round index, while processing a boundary without a configured
+policy does not.
+
+The most recently applied decision is exposed through `last_decision`. It is
+`None` before the first successful policy execution and for engines without a
+configured policy.
+
+Policy execution is part of the engine's atomic boundary transaction. If the
+policy raises an exception or returns an invalid decision, progress, submitted
+events, simulation time, queued events, published state, and `last_decision`
+remain unchanged.
+
 ## Next components
 
 The simulator core will next add:
 
-- Policy execution after every submission or completion boundary.
 - Explicit accounting for restart and migration delays.
 - Metrics and event-history recording.
 - Typed records for completion and scheduling boundaries.

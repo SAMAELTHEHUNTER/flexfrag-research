@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from flexfrag.contracts import SchedulingDecision
+from flexfrag.policies import SchedulingPolicy
 from flexfrag.simulator.admission import apply_job_submission
 from flexfrag.simulator.clock import SimulationClock
 from flexfrag.simulator.completion import next_completion_timestamp
@@ -12,6 +14,7 @@ from flexfrag.simulator.events import (
 )
 from flexfrag.simulator.progress import advance_progress
 from flexfrag.simulator.state import SimulationState
+from flexfrag.simulator.transition import apply_decision
 
 
 class EventSchedulingError(ValueError):
@@ -29,10 +32,13 @@ class SimulationEngine:
         self,
         initial_state: SimulationState,
         events: Iterable[SimulationEvent] = (),
+        policy: SchedulingPolicy | None = None,
     ) -> None:
         self._state = initial_state
         self._clock = SimulationClock(initial_state.timestamp_s)
         self._event_queue = EventQueue()
+        self._policy = policy
+        self._last_decision: SchedulingDecision | None = None
 
         for event in events:
             self.schedule_event(event)
@@ -44,6 +50,14 @@ class SimulationEngine:
     @property
     def now_s(self) -> float:
         return self._clock.now_s
+
+    @property
+    def policy(self) -> SchedulingPolicy | None:
+        return self._policy
+
+    @property
+    def last_decision(self) -> SchedulingDecision | None:
+        return self._last_decision
 
     @property
     def has_pending_events(self) -> bool:
@@ -118,6 +132,17 @@ class SimulationEngine:
                 event,
             )
 
+        candidate_decision: SchedulingDecision | None = None
+
+        if self._policy is not None:
+            candidate_decision = self._policy.schedule(
+                candidate_state.to_scheduling_round()
+            )
+            candidate_state = apply_decision(
+                candidate_state,
+                candidate_decision,
+            )
+
         self._clock.advance_to(next_timestamp_s)
 
         for expected_event in ready_events:
@@ -128,6 +153,7 @@ class SimulationEngine:
                 )
 
         self._state = candidate_state
+        self._last_decision = candidate_decision
         return ready_events
 
     def process_next_event_batch(
