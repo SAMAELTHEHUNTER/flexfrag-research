@@ -147,13 +147,39 @@ Admission does not increment the scheduling-round index because no scheduling
 decision has occurred. Existing jobs, runtime states, and active allocations
 are preserved, and the original state remains unchanged.
 
+## Event-processing engine
+
+`SimulationEngine` connects the simulation clock, deterministic event queue,
+and immutable simulation state.
+
+The engine:
+
+- Initializes its clock from the initial state's timestamp.
+- Rejects events scheduled before the current simulation time.
+- Exposes pending events in deterministic processing order.
+- Processes all events at the next timestamp as one ordered batch.
+- Advances simulation time to that batch's timestamp.
+- Dispatches each supported event to its state-transition function.
+- Preserves the scheduling-round index during event processing.
+- Removes events only after the complete batch has been validated.
+- Rejects unsupported event types.
+
+Event processing is atomic. The engine first constructs a candidate state
+without changing its clock, queue, or published state. If any event in the
+batch fails, the original state, current time, and complete event queue remain
+unchanged.
+
+The current engine supports `JobSubmissionEvent`. Additional typed events will
+be added as progress, completion, restart, and migration behavior is
+implemented.
+
 ## Next components
 
 The simulator core will next add:
 
-- An event-processing loop integrating the clock, queue, and simulator state.
 - Progress advancement from predicted or observed throughput.
 - Completion events.
 - Explicit accounting for restart and migration delays.
 - Metrics and event-history recording.
+- Policy execution within the event-processing loop.
 - Deterministic experiment execution and serialization.
