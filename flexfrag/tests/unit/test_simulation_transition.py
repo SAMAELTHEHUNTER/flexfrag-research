@@ -493,6 +493,8 @@ class MigrateOncePolicy(NoOpPolicy):
             node_id="node-2",
         ).model_dump()
         replacement_values["timestamp_s"] = scheduling_round.timestamp_s
+        replacement_values["restart_cost_s"] = 5.0
+        replacement_values["migration_cost_s"] = 7.0
 
         return SchedulingDecision(
             decision_id=f"migrate-{scheduling_round.round_id}",
@@ -509,11 +511,12 @@ class MigrateOncePolicy(NoOpPolicy):
         (0.0, 7.0, 67.0),
         (5.0, 7.0, 72.0),
         (0.0, 0.0, None),
+        (None, None, 72.0),
     ],
 )
 def test_engine_applies_configured_transition_delays(
-    restart_s: float,
-    migration_s: float,
+    restart_s: float | None,
+    migration_s: float | None,
     expected_end_s: float | None,
 ) -> None:
     original = make_running_state()
@@ -587,3 +590,31 @@ def test_engine_rejects_invalid_transition_delays(delay_s: float) -> None:
 
     with pytest.raises(ValueError, match="finite and nonnegative"):
         SimulationEngine(state, migration_delay_s=delay_s)
+
+
+def test_allocation_transition_costs_apply_without_overrides() -> None:
+    state = make_running_state()
+    values = make_allocation(
+        configuration_id="cpu-2",
+        node_id="node-2",
+    ).model_dump()
+    values["restart_cost_s"] = 5.0
+    values["migration_cost_s"] = 7.0
+    replacement = Allocation.model_validate(values)
+    decision = SchedulingDecision(
+        decision_id="decision-allocation-costs",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        allocations=(replacement,),
+    )
+
+    result = apply_decision(state, decision)
+    assert result.job_state_by_id("job-1").transition_end_time_s == 72.0
+
+    overridden = apply_decision(
+        state,
+        decision,
+        restart_delay_s=2.0,
+        migration_delay_s=3.0,
+    )
+    assert overridden.job_state_by_id("job-1").transition_end_time_s == 65.0

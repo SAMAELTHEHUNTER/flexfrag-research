@@ -75,19 +75,23 @@ def apply_decision(
     state: SimulationState,
     decision: SchedulingDecision,
     *,
-    restart_delay_s: float = 0.0,
-    migration_delay_s: float = 0.0,
+    restart_delay_s: float | None = None,
+    migration_delay_s: float | None = None,
 ) -> SimulationState:
-    """Apply a decision with optional restart and migration delays."""
+    """Apply a decision using allocation costs or explicit overrides."""
 
     for name, delay in (
         ("restart_delay_s", restart_delay_s),
         ("migration_delay_s", migration_delay_s),
     ):
-        if not math.isfinite(delay) or delay < 0:
+        if delay is not None and (not math.isfinite(delay) or delay < 0):
             raise ValueError(f"{name} must be finite and nonnegative")
 
-    if not math.isfinite(restart_delay_s + migration_delay_s):
+    if (
+        restart_delay_s is not None
+        and migration_delay_s is not None
+        and not math.isfinite(restart_delay_s + migration_delay_s)
+    ):
         raise ValueError("combined transition delay must be finite")
 
     validate_decision_against_state(decision, state)
@@ -137,10 +141,22 @@ def apply_decision(
             needs_restart = allocation_changed or (
                 status_changed and job_state.restart_count > 0
             )
-            delay_s = (
-                restart_delay_s * int(needs_restart)
-                + migration_delay_s * migration_increment
+            selected_restart_cost_s = (
+                next_allocation.restart_cost_s
+                if restart_delay_s is None
+                else restart_delay_s
             )
+            selected_migration_cost_s = (
+                next_allocation.migration_cost_s
+                if migration_delay_s is None
+                else migration_delay_s
+            )
+            delay_s = (
+                selected_restart_cost_s * int(needs_restart)
+                + selected_migration_cost_s * migration_increment
+            )
+            if not math.isfinite(delay_s):
+                raise ValueError("combined transition delay must be finite")
             transition_end_time_s = (
                 state.timestamp_s + delay_s
                 if delay_s > 0

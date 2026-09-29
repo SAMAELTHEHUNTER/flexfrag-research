@@ -36,16 +36,20 @@ class SimulationEngine:
         events: Iterable[SimulationEvent] = (),
         policy: SchedulingPolicy | None = None,
         *,
-        restart_delay_s: float = 0.0,
-        migration_delay_s: float = 0.0,
+        restart_delay_s: float | None = None,
+        migration_delay_s: float | None = None,
     ) -> None:
         for name, delay in (
             ("restart_delay_s", restart_delay_s),
             ("migration_delay_s", migration_delay_s),
         ):
-            if not math.isfinite(delay) or delay < 0:
+            if delay is not None and (not math.isfinite(delay) or delay < 0):
                 raise ValueError(f"{name} must be finite and nonnegative")
-        if not math.isfinite(restart_delay_s + migration_delay_s):
+        if (
+            restart_delay_s is not None
+            and migration_delay_s is not None
+            and not math.isfinite(restart_delay_s + migration_delay_s)
+        ):
             raise ValueError("combined transition delay must be finite")
 
         self._restart_delay_s = restart_delay_s
