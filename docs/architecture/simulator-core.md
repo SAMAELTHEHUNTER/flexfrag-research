@@ -173,12 +173,38 @@ The current engine supports `JobSubmissionEvent`. Additional typed events will
 be added as progress, completion, restart, and migration behavior is
 implemented.
 
+## Progress advancement
+
+`advance_progress` moves an immutable simulation snapshot to a later
+simulation timestamp.
+
+For each running job:
+
+- Observed throughput is used when available.
+- Otherwise, the active allocation's expected throughput is used.
+- Completed steps increase by throughput multiplied by elapsed simulation time.
+- Attained service increases only while the job remains active.
+- A zero-throughput job accumulates service time without making progress.
+- Pending, completed, and failed jobs do not make progress.
+
+When a job reaches its total work, progress is clamped to the exact total,
+its status becomes completed, its allocation is released, and its transition
+timestamp records the exact calculated completion time. A job that completes
+before the target timestamp does not accumulate additional service afterward.
+
+The simulation engine advances progress before applying the event batch at the
+new timestamp. Progress and event processing share the same atomic candidate
+state, so neither is published if an event in the batch fails.
+
+At this stage, completion time is recorded exactly, but scheduling is still
+triggered only by queued event timestamps. Internal completion events will
+later allow policies to react immediately when resources are released.
+
 ## Next components
 
 The simulator core will next add:
 
-- Progress advancement from predicted or observed throughput.
-- Completion events.
+- Internal completion events and exact completion scheduling boundaries.
 - Explicit accounting for restart and migration delays.
 - Metrics and event-history recording.
 - Policy execution within the event-processing loop.

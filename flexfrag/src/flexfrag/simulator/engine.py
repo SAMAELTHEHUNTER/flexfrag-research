@@ -9,6 +9,7 @@ from flexfrag.simulator.events import (
     JobSubmissionEvent,
     SimulationEvent,
 )
+from flexfrag.simulator.progress import advance_progress
 from flexfrag.simulator.state import SimulationState
 
 
@@ -75,7 +76,10 @@ class SimulationEngine:
             if event.timestamp_s == next_timestamp_s
         )
 
-        candidate_state = self._state_at(next_timestamp_s)
+        candidate_state = advance_progress(
+            self._state,
+            next_timestamp_s,
+        )
 
         for event in ready_events:
             candidate_state = self._apply_event(
@@ -94,19 +98,6 @@ class SimulationEngine:
 
         self._state = candidate_state
         return ready_events
-
-    def _state_at(
-        self,
-        timestamp_s: float,
-    ) -> SimulationState:
-        return SimulationState(
-            timestamp_s=timestamp_s,
-            round_index=self._state.round_index,
-            cluster=self._state.cluster,
-            jobs=self._state.jobs,
-            job_states=self._state.job_states,
-            active_allocations=self._state.active_allocations,
-        )
 
     @staticmethod
     def _apply_event(

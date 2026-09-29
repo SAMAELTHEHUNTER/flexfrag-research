@@ -22,6 +22,10 @@ from flexfrag.simulator.events import (
     JobSubmissionEvent,
     SimulationEvent,
 )
+from flexfrag.simulator.progress import (
+    ProgressAdvanceError,
+    advance_progress,
+)
 from flexfrag.simulator.state import SimulationState
 from flexfrag.simulator.transition import apply_decision
 
@@ -33,10 +37,12 @@ __all__ = [
     "EventSchedulingError",
     "JobAdmissionError",
     "JobSubmissionEvent",
+    "ProgressAdvanceError",
     "SimulationClock",
     "SimulationEngine",
     "SimulationEvent",
     "SimulationState",
+    "advance_progress",
     "apply_decision",
     "apply_job_submission",
     "validate_decision_against_state",
