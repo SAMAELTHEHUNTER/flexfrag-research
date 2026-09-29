@@ -306,3 +306,152 @@ def test_decision_fragmentation_delta_and_preemption() -> None:
     assert stopped.delta_unusable_gpu_milli == -250.0
     assert state.job_state_by_id("job-1").status == "pending"
     assert running.job_state_by_id("job-1").status == "running"
+
+
+def test_enumerator_finds_complete_gang_placements() -> None:
+    from flexfrag.policies.placements import (
+        enumerate_feasible_placements,
+    )
+
+    request = configuration(replicas=2, gpu_milli=500)
+    job = JobSpec(
+        job_id="job-1",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        min_replicas=2,
+        max_replicas=2,
+        configurations=(request,),
+    )
+    state = SimulationState(
+        cluster=cluster(),
+        jobs=(job,),
+        job_states=(JobRuntimeState(job_id="job-1", status="pending"),),
+    )
+
+    placements = enumerate_feasible_placements(
+        state.to_scheduling_round(),
+        "job-1",
+        "config-1",
+    )
+
+    assert [
+        tuple(placement.gpu_device_id for placement in option)
+        for option in placements
+    ] == [
+        ("gpu-1", "gpu-1"),
+        ("gpu-1", "gpu-2"),
+    ]
+    assert can_place_configuration(state, request)
+
+
+def test_enumerator_respects_other_jobs_reservations() -> None:
+    from flexfrag.policies.placements import (
+        enumerate_feasible_placements,
+    )
+
+    running_config = configuration()
+    pending_config = configuration(gpu_milli=500)
+    running_job = JobSpec(
+        job_id="running-job",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        configurations=(running_config,),
+    )
+    pending_job = JobSpec(
+        job_id="pending-job",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        configurations=(pending_config,),
+    )
+    state = SimulationState(
+        cluster=cluster(),
+        jobs=(running_job, pending_job),
+        job_states=(
+            JobRuntimeState(job_id="running-job", status="running"),
+            JobRuntimeState(job_id="pending-job", status="pending"),
+        ),
+        active_allocations=(
+            Allocation(
+                allocation_id="existing",
+                job_id="running-job",
+                configuration_id="config-1",
+                timestamp_s=0.0,
+                placements=(
+                    ReplicaPlacement(
+                        replica_index=0,
+                        node_id="node-1",
+                        gpu_device_id="gpu-1",
+                        cpu_millicores=1000,
+                        memory_mib=1024,
+                        gpu_milli=1000,
+                    ),
+                ),
+                expected_throughput_steps_per_second=1.0,
+                expected_goodput_samples_per_second=32.0,
+            ),
+        ),
+    )
+
+    placements = enumerate_feasible_placements(
+        state.to_scheduling_round(),
+        "pending-job",
+        "config-1",
+    )
+
+    assert len(placements) == 1
+    assert placements[0][0].node_id == "node-2"
+    assert placements[0][0].gpu_device_id == "gpu-2"
+
+    released = enumerate_feasible_placements(
+        state.to_scheduling_round(),
+        "pending-job",
+        "config-1",
+        released_job_ids=frozenset({"running-job"}),
+    )
+    assert {
+        option[0].node_id for option in released
+    } == {"node-1", "node-2"}
+
+
+def test_enumerator_supports_cpu_only_gangs() -> None:
+    from flexfrag.policies.placements import (
+        enumerate_feasible_placements,
+    )
+
+    request = configuration(
+        replicas=3,
+        gpu_milli=0,
+        gpu_type=None,
+    )
+    job = JobSpec(
+        job_id="cpu-job",
+        application="preprocessing",
+        submission_time_s=0.0,
+        total_steps=100,
+        min_replicas=3,
+        max_replicas=3,
+        configurations=(request,),
+    )
+    state = SimulationState(
+        cluster=cluster(),
+        jobs=(job,),
+        job_states=(JobRuntimeState(job_id="cpu-job", status="pending"),),
+    )
+
+    placements = enumerate_feasible_placements(
+        state.to_scheduling_round(),
+        "cpu-job",
+        "config-1",
+    )
+
+    assert len(placements) == 1
+    assert [
+        placement.node_id for placement in placements[0]
+    ] == ["node-1", "node-1", "node-2"]
+    assert all(
+        placement.gpu_device_id is None
+        for placement in placements[0]
+    )
