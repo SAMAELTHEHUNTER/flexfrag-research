@@ -4,7 +4,10 @@ import math
 from collections.abc import Iterable
 
 from flexfrag.contracts import SchedulingDecision
-from flexfrag.metrics import calculate_snapshot_metrics
+from flexfrag.metrics import (
+    ClusterSnapshotMetrics,
+    calculate_snapshot_metrics,
+)
 from flexfrag.policies import SchedulingPolicy
 from flexfrag.simulator.admission import apply_job_submission
 from flexfrag.simulator.clock import SimulationClock
@@ -56,6 +59,7 @@ class SimulationEngine:
         self._restart_delay_s = restart_delay_s
         self._migration_delay_s = migration_delay_s
         self._state = initial_state
+        self._initial_snapshot_metrics = calculate_snapshot_metrics(initial_state)
         self._clock = SimulationClock(initial_state.timestamp_s)
         self._event_queue = EventQueue()
         self._policy = policy
@@ -68,6 +72,10 @@ class SimulationEngine:
     @property
     def state(self) -> SimulationState:
         return self._state
+
+    @property
+    def initial_snapshot_metrics(self) -> ClusterSnapshotMetrics:
+        return self._initial_snapshot_metrics
 
     @property
     def now_s(self) -> float:

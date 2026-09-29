@@ -13,6 +13,10 @@ from flexfrag.contracts import (
     SchedulingDecision,
     SchedulingRound,
 )
+from flexfrag.metrics import (
+    TimeWeightedMetrics,
+    summarize_time_weighted_metrics,
+)
 from flexfrag.policies import NoOpPolicy
 from flexfrag.simulator import (
     JobSubmissionEvent,
@@ -510,3 +514,71 @@ def test_zero_throughput_transition_end_is_processed() -> None:
     assert engine.history[0].completed_job_ids == ()
     assert engine.next_boundary_timestamp_s is None
     assert not engine.has_pending_work
+
+
+def test_time_weighted_metrics_span_delay_and_training() -> None:
+    state = with_transition_delay(make_running_state(), 10.0)
+    engine = SimulationEngine(state)
+
+    engine.process_next_boundary()
+    engine.process_next_boundary()
+
+    summary = summarize_time_weighted_metrics(
+        engine.initial_snapshot_metrics,
+        engine.history,
+    )
+
+    assert summary.start_time_s == 0.0
+    assert summary.end_time_s == 30.0
+    assert summary.duration_s == 30.0
+    assert summary.cpu_millicore_seconds == 30000.0
+    assert summary.memory_mib_seconds == 61440.0
+    assert summary.gpu_milli_seconds == 0.0
+    assert summary.estimated_goodput_samples == 3200.0
+    assert summary.average_estimated_goodput_samples_per_second == (
+        pytest.approx(3200.0 / 30.0)
+    )
+    assert summary.cpu_allocation_ratio == 0.125
+    assert summary.memory_allocation_ratio == 0.0625
+    assert summary.gpu_allocation_ratio is None
+
+    restored = TimeWeightedMetrics.model_validate_json(
+        summary.model_dump_json()
+    )
+    assert restored == summary
+
+
+def test_empty_history_has_zero_duration() -> None:
+    engine = SimulationEngine(make_running_state())
+
+    summary = summarize_time_weighted_metrics(
+        engine.initial_snapshot_metrics,
+        engine.history,
+    )
+
+    assert summary.duration_s == 0.0
+    assert summary.cpu_millicore_seconds == 0.0
+    assert summary.estimated_goodput_samples == 0.0
+    assert summary.average_estimated_goodput_samples_per_second is None
+    assert summary.cpu_allocation_ratio is None
+
+
+def test_zero_throughput_delay_reserves_resources_without_goodput() -> None:
+    state = with_transition_delay(
+        make_running_state(expected_throughput=0.0),
+        10.0,
+    )
+    engine = SimulationEngine(state)
+    engine.process_next_boundary()
+
+    summary = summarize_time_weighted_metrics(
+        engine.initial_snapshot_metrics,
+        engine.history,
+    )
+
+    assert summary.duration_s == 10.0
+    assert summary.cpu_millicore_seconds == 10000.0
+    assert summary.memory_mib_seconds == 20480.0
+    assert summary.estimated_goodput_samples == 0.0
+    assert summary.average_estimated_goodput_samples_per_second == 0.0
+    assert summary.cpu_allocation_ratio == 0.125
