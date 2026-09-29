@@ -83,17 +83,23 @@ def advance_progress(
                     status="completed",
                     completed_steps=float(job.total_steps),
                     last_transition_time_s=state.timestamp_s,
+                    transition_end_time_s=None,
                 )
             )
             continue
 
-        potential_progress = throughput * elapsed_s
+        active_start_s = max(
+            state.timestamp_s,
+            job_state.transition_end_time_s
+            if job_state.transition_end_time_s is not None
+            else state.timestamp_s,
+        )
+        active_duration_s = max(0.0, target_time - active_start_s)
+        potential_progress = throughput * active_duration_s
 
         if throughput > 0 and potential_progress >= remaining_steps:
-            active_duration_s = remaining_steps / throughput
-            completion_time_s = (
-                state.timestamp_s + active_duration_s
-            )
+            completion_duration_s = remaining_steps / throughput
+            completion_time_s = active_start_s + completion_duration_s
             completed_job_ids.add(job.job_id)
             next_job_states.append(
                 _updated_job_state(
@@ -102,9 +108,10 @@ def advance_progress(
                     completed_steps=float(job.total_steps),
                     attained_service_s=(
                         job_state.attained_service_s
-                        + active_duration_s
+                        + completion_duration_s
                     ),
                     last_transition_time_s=completion_time_s,
+                    transition_end_time_s=None,
                 )
             )
             continue
@@ -117,7 +124,7 @@ def advance_progress(
                     + potential_progress
                 ),
                 attained_service_s=(
-                    job_state.attained_service_s + elapsed_s
+                    job_state.attained_service_s + active_duration_s
                 ),
             )
         )

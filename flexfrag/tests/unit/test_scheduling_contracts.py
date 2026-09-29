@@ -380,3 +380,84 @@ def test_decision_json_round_trip() -> None:
     )
 
     assert restored == decision
+
+
+@pytest.mark.parametrize("end_time_s", [50.0, 60.0, 90.0])
+def test_round_accepts_transition_delay(end_time_s: float) -> None:
+    state = JobRuntimeState(
+        job_id="job-1",
+        status="running",
+        last_transition_time_s=50.0,
+        transition_end_time_s=end_time_s,
+    )
+    scheduling_round = make_round(
+        states=(state,),
+        allocations=(make_allocation(),),
+    )
+
+    restored = SchedulingRound.model_validate_json(
+        scheduling_round.model_dump_json()
+    )
+
+    assert restored == scheduling_round
+    assert restored.job_states[0].transition_end_time_s == end_time_s
+
+
+@pytest.mark.parametrize("status", ["pending", "completed", "failed"])
+def test_round_rejects_delay_for_nonrunning_job(status: str) -> None:
+    state = JobRuntimeState.model_validate(
+        {
+            "job_id": "job-1",
+            "status": status,
+            "last_transition_time_s": 50.0,
+            "transition_end_time_s": 70.0,
+        }
+    )
+
+    with pytest.raises(ValidationError, match="while it is not running"):
+        make_round(states=(state,))
+
+
+def test_round_rejects_delay_without_start_time() -> None:
+    state = JobRuntimeState(
+        job_id="job-1",
+        status="running",
+        transition_end_time_s=70.0,
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match="without a transition start time",
+    ):
+        make_round(
+            states=(state,),
+            allocations=(make_allocation(),),
+        )
+
+
+def test_round_rejects_delay_end_before_start() -> None:
+    state = JobRuntimeState(
+        job_id="job-1",
+        status="running",
+        last_transition_time_s=50.0,
+        transition_end_time_s=49.0,
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match="before its transition start",
+    ):
+        make_round(
+            states=(state,),
+            allocations=(make_allocation(),),
+        )
+
+
+def test_runtime_state_rejects_negative_transition_end() -> None:
+    with pytest.raises(ValidationError):
+        JobRuntimeState(
+            job_id="job-1",
+            status="running",
+            last_transition_time_s=0.0,
+            transition_end_time_s=-1.0,
+        )

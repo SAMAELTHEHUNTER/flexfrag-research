@@ -46,7 +46,13 @@ def predict_job_completion_timestamp(
     if throughput <= 0:
         return None
 
-    return state.timestamp_s + remaining_steps / throughput
+    training_start_s = max(
+        state.timestamp_s,
+        job_state.transition_end_time_s
+        if job_state.transition_end_time_s is not None
+        else state.timestamp_s,
+    )
+    return training_start_s + remaining_steps / throughput
 
 
 def next_completion_timestamp(

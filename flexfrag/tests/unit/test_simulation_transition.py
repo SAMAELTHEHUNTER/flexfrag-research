@@ -9,6 +9,7 @@ from flexfrag.contracts import (
     NodeSpec,
     ReplicaPlacement,
     SchedulingDecision,
+    SchedulingRound,
 )
 from flexfrag.policies import NoOpPolicy
 from flexfrag.simulator import (
@@ -16,6 +17,7 @@ from flexfrag.simulator import (
     SimulationState,
     apply_decision,
 )
+from flexfrag.simulator.engine import SimulationEngine
 
 
 def make_cluster() -> ClusterSpec:
@@ -328,3 +330,260 @@ def test_transition_is_deterministic() -> None:
     second_result = apply_decision(state, decision)
 
     assert first_result == second_result
+
+
+@pytest.mark.parametrize(
+    ("configuration_id", "node_id", "expected_end_s"),
+    [
+        ("cpu-2", "node-1", 65.0),
+        ("cpu-1", "node-2", 72.0),
+        ("cpu-2", "node-2", 72.0),
+    ],
+)
+def test_allocation_change_sets_transition_delay(
+    configuration_id: str,
+    node_id: str,
+    expected_end_s: float,
+) -> None:
+    state = make_running_state()
+    replacement = make_allocation(
+        configuration_id=configuration_id,
+        node_id=node_id,
+    )
+    decision = SchedulingDecision(
+        decision_id="decision-delay",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        allocations=(replacement,),
+    )
+
+    result = apply_decision(
+        state,
+        decision,
+        restart_delay_s=5.0,
+        migration_delay_s=7.0,
+    )
+    job_state = result.job_state_by_id("job-1")
+
+    assert job_state.status == "running"
+    assert job_state.transition_end_time_s == expected_end_s
+    assert job_state.last_transition_time_s == 60.0
+    assert job_state.completed_steps == 0.0
+    assert job_state.attained_service_s == 0.0
+    assert result.active_allocations == (replacement,)
+    assert state.job_state_by_id("job-1").transition_end_time_s is None
+
+
+def make_state_during_transition() -> SimulationState:
+    values = make_running_state().model_dump()
+    values["job_states"][0]["transition_end_time_s"] = 90.0
+    return SimulationState.model_validate(values)
+
+
+def test_noop_preserves_existing_transition_delay() -> None:
+    state = make_state_during_transition()
+    decision = NoOpPolicy().schedule(state.to_scheduling_round())
+
+    result = apply_decision(
+        state,
+        decision,
+        restart_delay_s=5.0,
+        migration_delay_s=7.0,
+    )
+
+    assert result.job_state_by_id("job-1") == state.job_state_by_id("job-1")
+
+
+def test_allocation_id_change_preserves_existing_delay() -> None:
+    state = make_state_during_transition()
+    decision = SchedulingDecision(
+        decision_id="decision-new-id",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        allocations=(make_allocation(allocation_id="replacement-id"),),
+    )
+
+    result = apply_decision(state, decision, restart_delay_s=5.0)
+
+    assert result.job_state_by_id("job-1") == state.job_state_by_id("job-1")
+
+
+def test_preemption_clears_transition_delay() -> None:
+    state = make_state_during_transition()
+    decision = SchedulingDecision(
+        decision_id="decision-preempt",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        preempt_job_ids=("job-1",),
+    )
+
+    result = apply_decision(state, decision, restart_delay_s=5.0)
+    job_state = result.job_state_by_id("job-1")
+
+    assert job_state.status == "pending"
+    assert job_state.transition_end_time_s is None
+    assert job_state.restart_count == 1
+    assert result.active_allocations == ()
+
+
+@pytest.mark.parametrize("previously_preempted", [False, True])
+def test_restart_delay_applies_to_resume(
+    previously_preempted: bool,
+) -> None:
+    state = make_pending_state()
+    if previously_preempted:
+        values = state.model_dump()
+        values["job_states"][0]["restart_count"] = 1
+        state = SimulationState.model_validate(values)
+
+    decision = SchedulingDecision(
+        decision_id="decision-start",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        allocations=(make_allocation(),),
+    )
+
+    result = apply_decision(
+        state,
+        decision,
+        restart_delay_s=5.0,
+        migration_delay_s=7.0,
+    )
+
+    expected_end = 65.0 if previously_preempted else None
+    assert result.job_state_by_id("job-1").transition_end_time_s == expected_end
+
+
+@pytest.mark.parametrize(
+    "delay_s",
+    [-1.0, float("inf"), float("-inf"), float("nan")],
+)
+def test_invalid_transition_delays_are_rejected(delay_s: float) -> None:
+    state = make_running_state()
+    decision = NoOpPolicy().schedule(state.to_scheduling_round())
+    original_json = state.model_dump_json()
+
+    with pytest.raises(ValueError, match="finite and nonnegative"):
+        apply_decision(state, decision, restart_delay_s=delay_s)
+
+    with pytest.raises(ValueError, match="finite and nonnegative"):
+        apply_decision(state, decision, migration_delay_s=delay_s)
+
+    assert state.model_dump_json() == original_json
+
+
+class MigrateOncePolicy(NoOpPolicy):
+    def schedule(
+        self,
+        scheduling_round: SchedulingRound,
+    ) -> SchedulingDecision:
+        allocation = next(
+            (
+                allocation
+                for allocation in scheduling_round.active_allocations
+                if allocation.job_id == "job-1"
+            ),
+            None,
+        )
+        if allocation is None or allocation.configuration_id == "cpu-2":
+            return super().schedule(scheduling_round)
+
+        replacement_values = make_allocation(
+            configuration_id="cpu-2",
+            node_id="node-2",
+        ).model_dump()
+        replacement_values["timestamp_s"] = scheduling_round.timestamp_s
+
+        return SchedulingDecision(
+            decision_id=f"migrate-{scheduling_round.round_id}",
+            round_id=scheduling_round.round_id,
+            timestamp_s=scheduling_round.timestamp_s,
+            allocations=(Allocation.model_validate(replacement_values),),
+        )
+
+
+@pytest.mark.parametrize(
+    ("restart_s", "migration_s", "expected_end_s"),
+    [
+        (5.0, 0.0, 65.0),
+        (0.0, 7.0, 67.0),
+        (5.0, 7.0, 72.0),
+        (0.0, 0.0, None),
+    ],
+)
+def test_engine_applies_configured_transition_delays(
+    restart_s: float,
+    migration_s: float,
+    expected_end_s: float | None,
+) -> None:
+    original = make_running_state()
+    trigger_job = make_job("trigger")
+    state = SimulationState(
+        timestamp_s=60.0,
+        round_index=original.round_index,
+        cluster=original.cluster,
+        jobs=(*original.jobs, trigger_job),
+        job_states=(
+            *original.job_states,
+            JobRuntimeState(
+                job_id="trigger",
+                status="running",
+                completed_steps=float(trigger_job.total_steps),
+            ),
+        ),
+        active_allocations=(
+            *original.active_allocations,
+            make_allocation(
+                "trigger",
+                allocation_id="trigger-allocation",
+                node_id="node-2",
+            ),
+        ),
+    )
+    engine = SimulationEngine(
+        state,
+        policy=MigrateOncePolicy(),
+        restart_delay_s=restart_s,
+        migration_delay_s=migration_s,
+    )
+
+    engine.process_next_boundary()
+
+    job_state = engine.state.job_state_by_id("job-1")
+    assert job_state.status == "running"
+    assert job_state.transition_end_time_s == expected_end_s
+    assert job_state.restart_count == 1
+    assert job_state.migration_count == 1
+
+    training_start_s = expected_end_s if expected_end_s is not None else 60.0
+    assert engine.next_boundary_timestamp_s == pytest.approx(
+        training_start_s + 1000.0 / 7.0
+    )
+
+    engine.process_next_boundary()
+    final_state = engine.state
+    assert engine.now_s == pytest.approx(
+        training_start_s + 1000.0 / 7.0
+    )
+    assert not engine.has_pending_work
+    final_job = final_state.job_state_by_id("job-1")
+    assert final_job.status == "completed"
+    assert final_job.attained_service_s == pytest.approx(1000.0 / 7.0)
+    assert final_job.last_transition_time_s == pytest.approx(
+        training_start_s + 1000.0 / 7.0
+    )
+    assert final_job.transition_end_time_s is None
+
+
+@pytest.mark.parametrize(
+    "delay_s",
+    [-1.0, float("inf"), float("-inf"), float("nan")],
+)
+def test_engine_rejects_invalid_transition_delays(delay_s: float) -> None:
+    state = make_pending_state()
+
+    with pytest.raises(ValueError, match="finite and nonnegative"):
+        SimulationEngine(state, restart_delay_s=delay_s)
+
+    with pytest.raises(ValueError, match="finite and nonnegative"):
+        SimulationEngine(state, migration_delay_s=delay_s)

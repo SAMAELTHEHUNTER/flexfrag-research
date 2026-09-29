@@ -37,6 +37,7 @@ class JobRuntimeState(ContractModel):
     restart_count: int = Field(default=0, ge=0)
     migration_count: int = Field(default=0, ge=0)
     last_transition_time_s: float | None = Field(default=None, ge=0)
+    transition_end_time_s: float | None = Field(default=None, ge=0)
     attributes: dict[str, AttributeValue] = Field(default_factory=dict)
 
 
@@ -113,6 +114,26 @@ class SchedulingRound(ContractModel):
                 raise ValueError(
                     f"job {job.job_id!r} has a future transition time"
                 )
+
+            if state.transition_end_time_s is not None:
+                if state.status != "running":
+                    raise ValueError(
+                        f"job {job.job_id!r} has a transition delay "
+                        "while it is not running"
+                    )
+                if state.last_transition_time_s is None:
+                    raise ValueError(
+                        f"job {job.job_id!r} has a transition delay "
+                        "without a transition start time"
+                    )
+                if (
+                    state.transition_end_time_s
+                    < state.last_transition_time_s
+                ):
+                    raise ValueError(
+                        f"job {job.job_id!r} has a transition end "
+                        "before its transition start"
+                    )
 
         return self
 

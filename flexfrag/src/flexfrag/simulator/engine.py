@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 
 from flexfrag.contracts import SchedulingDecision
@@ -33,7 +34,21 @@ class SimulationEngine:
         initial_state: SimulationState,
         events: Iterable[SimulationEvent] = (),
         policy: SchedulingPolicy | None = None,
+        *,
+        restart_delay_s: float = 0.0,
+        migration_delay_s: float = 0.0,
     ) -> None:
+        for name, delay in (
+            ("restart_delay_s", restart_delay_s),
+            ("migration_delay_s", migration_delay_s),
+        ):
+            if not math.isfinite(delay) or delay < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if not math.isfinite(restart_delay_s + migration_delay_s):
+            raise ValueError("combined transition delay must be finite")
+
+        self._restart_delay_s = restart_delay_s
+        self._migration_delay_s = migration_delay_s
         self._state = initial_state
         self._clock = SimulationClock(initial_state.timestamp_s)
         self._event_queue = EventQueue()
@@ -141,6 +156,8 @@ class SimulationEngine:
             candidate_state = apply_decision(
                 candidate_state,
                 candidate_decision,
+                restart_delay_s=self._restart_delay_s,
+                migration_delay_s=self._migration_delay_s,
             )
 
         self._clock.advance_to(next_timestamp_s)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from flexfrag.contracts import (
     Allocation,
     JobRuntimeState,
@@ -42,6 +44,7 @@ def _updated_runtime_state(
     restart_increment: int = 0,
     migration_increment: int = 0,
     record_transition: bool,
+    transition_end_time_s: float | None = None,
 ) -> JobRuntimeState:
     values = job_state.model_dump()
     values.update(
@@ -58,6 +61,11 @@ def _updated_runtime_state(
                 if record_transition
                 else job_state.last_transition_time_s
             ),
+            "transition_end_time_s": (
+                transition_end_time_s
+                if record_transition
+                else job_state.transition_end_time_s
+            ),
         }
     )
     return JobRuntimeState.model_validate(values)
@@ -66,8 +74,21 @@ def _updated_runtime_state(
 def apply_decision(
     state: SimulationState,
     decision: SchedulingDecision,
+    *,
+    restart_delay_s: float = 0.0,
+    migration_delay_s: float = 0.0,
 ) -> SimulationState:
-    """Apply one validated decision and return the next snapshot."""
+    """Apply a decision with optional restart and migration delays."""
+
+    for name, delay in (
+        ("restart_delay_s", restart_delay_s),
+        ("migration_delay_s", migration_delay_s),
+    ):
+        if not math.isfinite(delay) or delay < 0:
+            raise ValueError(f"{name} must be finite and nonnegative")
+
+    if not math.isfinite(restart_delay_s + migration_delay_s):
+        raise ValueError("combined transition delay must be finite")
 
     validate_decision_against_state(decision, state)
 
@@ -113,6 +134,24 @@ def apply_decision(
             ):
                 migration_increment = 1
 
+            needs_restart = allocation_changed or (
+                status_changed and job_state.restart_count > 0
+            )
+            delay_s = (
+                restart_delay_s * int(needs_restart)
+                + migration_delay_s * migration_increment
+            )
+            transition_end_time_s = (
+                state.timestamp_s + delay_s
+                if delay_s > 0
+                else None
+            )
+            if (
+                transition_end_time_s is not None
+                and not math.isfinite(transition_end_time_s)
+            ):
+                raise ValueError("transition end time must be finite")
+
             next_job_states.append(
                 _updated_runtime_state(
                     job_state,
@@ -123,6 +162,7 @@ def apply_decision(
                     record_transition=(
                         status_changed or allocation_changed
                     ),
+                    transition_end_time_s=transition_end_time_s,
                 )
             )
             continue

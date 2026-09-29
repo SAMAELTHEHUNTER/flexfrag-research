@@ -256,3 +256,37 @@ def test_unknown_job_prediction_raises_key_error() -> None:
             state,
             "missing",
         )
+
+
+@pytest.mark.parametrize(
+    ("timestamp_s", "expected_completion_s"),
+    [(0.0, 30.0), (5.0, 30.0), (10.0, 30.0), (20.0, 40.0)],
+)
+def test_completion_prediction_accounts_for_transition_delay(
+    timestamp_s: float,
+    expected_completion_s: float,
+) -> None:
+    values = make_single_job_state(timestamp_s=timestamp_s).model_dump()
+    values["job_states"][0].update(
+        last_transition_time_s=0.0,
+        transition_end_time_s=10.0,
+    )
+    state = SimulationState.model_validate(values)
+
+    assert (
+        predict_job_completion_timestamp(state, "job-1")
+        == expected_completion_s
+    )
+    assert next_completion_timestamp(state) == expected_completion_s
+
+
+def test_delayed_job_with_zero_throughput_has_no_completion() -> None:
+    values = make_single_job_state(expected_throughput=0.0).model_dump()
+    values["job_states"][0].update(
+        last_transition_time_s=0.0,
+        transition_end_time_s=10.0,
+    )
+    state = SimulationState.model_validate(values)
+
+    assert predict_job_completion_timestamp(state, "job-1") is None
+    assert next_completion_timestamp(state) is None
