@@ -14,7 +14,9 @@ from flexfrag.contracts import (
     SchedulingRound,
 )
 from flexfrag.metrics import (
+    JobCompletionSummary,
     TimeWeightedMetrics,
+    summarize_job_completions,
     summarize_time_weighted_metrics,
 )
 from flexfrag.policies import NoOpPolicy
@@ -582,3 +584,83 @@ def test_zero_throughput_delay_reserves_resources_without_goodput() -> None:
     assert summary.estimated_goodput_samples == 0.0
     assert summary.average_estimated_goodput_samples_per_second == 0.0
     assert summary.cpu_allocation_ratio == 0.125
+
+
+def test_delayed_job_completion_metrics_use_actual_finish_time() -> None:
+    state = with_transition_delay(make_running_state(), 10.0)
+    engine = SimulationEngine(state)
+
+    engine.process_next_boundary()
+    engine.process_next_boundary()
+    summary = summarize_job_completions(engine.state, engine.history)
+
+    assert summary.completed_job_count == 1
+    job = summary.jobs[0]
+    assert job.job_id == "job-1"
+    assert job.submission_time_s == 0.0
+    assert job.completion_time_s == 30.0
+    assert job.job_completion_time_s == 30.0
+    assert job.attained_service_s == 20.0
+    assert summary.mean_jct_s == 30.0
+    assert summary.median_jct_s == 30.0
+    assert summary.p95_jct_s == 30.0
+    assert summary.p99_jct_s == 30.0
+
+    restored = JobCompletionSummary.model_validate_json(
+        summary.model_dump_json()
+    )
+    assert restored == summary
+
+
+def test_two_job_completion_summary_and_percentiles() -> None:
+    values = make_running_state(total_steps=25).model_dump()
+
+    second_job = make_job(total_steps=50).model_dump()
+    second_job["job_id"] = "job-2"
+    second_state = JobRuntimeState(
+        job_id="job-2",
+        status="running",
+    ).model_dump()
+    second_allocation = make_allocation().model_dump()
+    second_allocation["allocation_id"] = "allocation-2"
+    second_allocation["job_id"] = "job-2"
+
+    values["jobs"] = [*values["jobs"], second_job]
+    values["job_states"] = [*values["job_states"], second_state]
+    values["active_allocations"] = [
+        *values["active_allocations"],
+        second_allocation,
+    ]
+    state = SimulationState.model_validate(values)
+    engine = SimulationEngine(state)
+
+    assert engine.next_boundary_timestamp_s == 5.0
+    engine.process_next_boundary()
+    assert engine.next_boundary_timestamp_s == 10.0
+    engine.process_next_boundary()
+
+    summary = summarize_job_completions(engine.state, engine.history)
+
+    assert summary.completed_job_count == 2
+    assert [job.job_id for job in summary.jobs] == ["job-1", "job-2"]
+    assert [job.job_completion_time_s for job in summary.jobs] == [
+        5.0,
+        10.0,
+    ]
+    assert summary.mean_jct_s == 7.5
+    assert summary.median_jct_s == 7.5
+    assert summary.p95_jct_s == pytest.approx(9.75)
+    assert summary.p99_jct_s == pytest.approx(9.95)
+
+
+def test_no_completed_jobs_have_no_jct_statistics() -> None:
+    engine = SimulationEngine(make_running_state())
+
+    summary = summarize_job_completions(engine.state, engine.history)
+
+    assert summary.completed_job_count == 0
+    assert summary.jobs == ()
+    assert summary.mean_jct_s is None
+    assert summary.median_jct_s is None
+    assert summary.p95_jct_s is None
+    assert summary.p99_jct_s is None
