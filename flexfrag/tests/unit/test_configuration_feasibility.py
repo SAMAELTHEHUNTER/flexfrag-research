@@ -1,0 +1,228 @@
+from flexfrag.contracts import (
+    Allocation,
+    ClusterSpec,
+    GPUDeviceSpec,
+    JobConfiguration,
+    JobRuntimeState,
+    JobSpec,
+    NodeSpec,
+    ReplicaPlacement,
+)
+from flexfrag.metrics.feasibility import can_place_configuration
+from flexfrag.simulator import SimulationState
+
+
+def configuration(
+    *,
+    replicas: int = 1,
+    gpu_milli: int = 1000,
+    gpu_type: str | None = "a100",
+    cpu: int = 1000,
+) -> JobConfiguration:
+    return JobConfiguration(
+        configuration_id="config-1",
+        gpu_type=gpu_type,
+        replicas=replicas,
+        gpu_milli_per_replica=gpu_milli,
+        cpu_millicores_per_replica=cpu,
+        memory_mib_per_replica=1024,
+        global_batch_size=32,
+        local_batch_size=32,
+        predicted_throughput_steps_per_second=1.0,
+        predicted_goodput_samples_per_second=32.0,
+    )
+
+
+def cluster() -> ClusterSpec:
+    return ClusterSpec(
+        cluster_id="cluster-1",
+        nodes=(
+            NodeSpec(
+                node_id="node-1",
+                cpu_millicores=2000,
+                memory_mib=4096,
+                gpus=(
+                    GPUDeviceSpec(
+                        device_id="gpu-1",
+                        gpu_type="a100",
+                        memory_mib=40960,
+                    ),
+                ),
+            ),
+            NodeSpec(
+                node_id="node-2",
+                cpu_millicores=1000,
+                memory_mib=4096,
+                gpus=(
+                    GPUDeviceSpec(
+                        device_id="gpu-2",
+                        gpu_type="a100",
+                        memory_mib=40960,
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
+def test_complete_gang_can_span_nodes() -> None:
+    state = SimulationState(cluster=cluster())
+    request = configuration(replicas=2)
+
+    assert can_place_configuration(state, request)
+    assert can_place_configuration(
+        state, request, required_gpu=("node-1", "gpu-1")
+    )
+    assert can_place_configuration(
+        state, request, required_gpu=("node-2", "gpu-2")
+    )
+    assert not can_place_configuration(
+        state, request, required_gpu=("node-2", "missing")
+    )
+
+
+def test_cpu_capacity_can_prevent_a_complete_gang() -> None:
+    state = SimulationState(cluster=cluster())
+
+    assert can_place_configuration(
+        state, configuration(replicas=2, gpu_milli=500)
+    )
+    assert not can_place_configuration(
+        state, configuration(replicas=2, gpu_milli=500, cpu=2000)
+    )
+
+
+def test_cpu_only_replicas_do_not_use_gpu_devices() -> None:
+    state = SimulationState(cluster=cluster())
+    request = configuration(
+        replicas=3,
+        gpu_milli=0,
+        gpu_type=None,
+    )
+
+    assert can_place_configuration(state, request)
+    assert not can_place_configuration(
+        state, request, required_gpu=("node-1", "gpu-1")
+    )
+
+
+def test_existing_reservation_affects_device_participation() -> None:
+    running_config = configuration(gpu_milli=750)
+    running_job = JobSpec(
+        job_id="running-job",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        configurations=(running_config,),
+    )
+    state = SimulationState(
+        cluster=cluster(),
+        jobs=(running_job,),
+        job_states=(
+            JobRuntimeState(job_id="running-job", status="running"),
+        ),
+        active_allocations=(
+            Allocation(
+                allocation_id="allocation-1",
+                job_id="running-job",
+                configuration_id="config-1",
+                timestamp_s=0.0,
+                placements=(
+                    ReplicaPlacement(
+                        replica_index=0,
+                        node_id="node-1",
+                        gpu_device_id="gpu-1",
+                        cpu_millicores=1000,
+                        memory_mib=1024,
+                        gpu_milli=750,
+                    ),
+                ),
+                expected_throughput_steps_per_second=1.0,
+                expected_goodput_samples_per_second=32.0,
+            ),
+        ),
+    )
+    request = configuration(gpu_milli=500)
+
+    assert can_place_configuration(state, request)
+    assert not can_place_configuration(
+        state, request, required_gpu=("node-1", "gpu-1")
+    )
+    assert can_place_configuration(
+        state, request, required_gpu=("node-2", "gpu-2")
+    )
+
+
+def test_weighted_fragmentation_and_configuration_alternatives() -> None:
+    from flexfrag.metrics import (
+        FragmentationDemand,
+        FragmentationMetrics,
+        calculate_fragmentation_metrics,
+    )
+
+    values = cluster().model_dump()
+    values["nodes"][0]["gpus"][0]["capacity_milli"] = 250
+    state = SimulationState(
+        cluster=ClusterSpec.model_validate(values),
+    )
+
+    large = configuration(gpu_milli=500)
+    smaller = configuration(gpu_milli=250).model_copy(
+        update={"configuration_id": "smaller"}
+    )
+    incompatible = configuration(gpu_type="h100")
+
+    only_large = calculate_fragmentation_metrics(
+        state,
+        (FragmentationDemand(
+            demand_id="large",
+            configurations=(large,),
+            weight=1.0,
+        ),),
+    )
+    assert only_large.free_gpu_milli == 1250
+    assert only_large.expected_unusable_gpu_milli == 250.0
+    assert only_large.fragmentation_ratio == 0.2
+
+    weighted = calculate_fragmentation_metrics(
+        state,
+        (
+            FragmentationDemand(
+                demand_id="flexible",
+                configurations=(large, smaller),
+                weight=3.0,
+            ),
+            FragmentationDemand(
+                demand_id="incompatible",
+                configurations=(incompatible,),
+                weight=1.0,
+            ),
+        ),
+    )
+    assert weighted.expected_unusable_gpu_milli == 312.5
+    assert weighted.fragmentation_ratio == 0.25
+    assert FragmentationMetrics.model_validate_json(
+        weighted.model_dump_json()
+    ) == weighted
+
+
+def test_fragmentation_requires_a_complete_gang() -> None:
+    from flexfrag.metrics import (
+        FragmentationDemand,
+        calculate_fragmentation_metrics,
+    )
+
+    state = SimulationState(cluster=cluster())
+    demand = FragmentationDemand(
+        demand_id="two-workers",
+        configurations=(
+            configuration(replicas=2, cpu=1500),
+        ),
+        weight=1.0,
+    )
+
+    metrics = calculate_fragmentation_metrics(state, (demand,))
+
+    assert metrics.free_gpu_milli == 2000
+    assert metrics.expected_unusable_gpu_milli == 2000.0
+    assert metrics.fragmentation_ratio == 1.0

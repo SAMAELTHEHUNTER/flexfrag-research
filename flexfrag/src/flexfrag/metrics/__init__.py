@@ -5,6 +5,11 @@ from flexfrag.metrics.completion import (
     JobCompletionSummary,
     summarize_job_completions,
 )
+from flexfrag.metrics.fragmentation import (
+    FragmentationDemand,
+    FragmentationMetrics,
+    calculate_fragmentation_metrics,
+)
 from flexfrag.metrics.snapshot import (
     ClusterSnapshotMetrics,
     calculate_snapshot_metrics,
@@ -15,6 +20,9 @@ from flexfrag.metrics.summary import (
 )
 
 __all__ = [
+    "FragmentationDemand",
+    "FragmentationMetrics",
+    "calculate_fragmentation_metrics",
     "ClusterSnapshotMetrics",
     "JobCompletionMetrics",
     "JobCompletionSummary",
