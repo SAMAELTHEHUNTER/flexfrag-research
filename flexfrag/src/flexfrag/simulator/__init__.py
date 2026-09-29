@@ -1,17 +1,35 @@
 """Deterministic simulation engine and state management."""
 
+from flexfrag.simulator.admission import (
+    JobAdmissionError,
+    apply_job_submission,
+)
 from flexfrag.simulator.clock import SimulationClock
 from flexfrag.simulator.decision import (
     DecisionValidationError,
     validate_decision_against_state,
+)
+from flexfrag.simulator.event_queue import (
+    DuplicateEventError,
+    EventQueue,
+)
+from flexfrag.simulator.events import (
+    JobSubmissionEvent,
+    SimulationEvent,
 )
 from flexfrag.simulator.state import SimulationState
 from flexfrag.simulator.transition import apply_decision
 
 __all__ = [
     "DecisionValidationError",
+    "DuplicateEventError",
+    "EventQueue",
+    "JobAdmissionError",
+    "JobSubmissionEvent",
     "SimulationClock",
+    "SimulationEvent",
     "SimulationState",
     "apply_decision",
+    "apply_job_submission",
     "validate_decision_against_state",
 ]

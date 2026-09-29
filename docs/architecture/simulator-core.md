@@ -103,11 +103,55 @@ Allocation identifiers are metadata and do not independently cause a restart.
 The transition logic compares selected configurations and replica placements
 instead.
 
+## Simulation events
+
+Simulator inputs that occur at specific times are represented by immutable
+event contracts.
+
+Every `SimulationEvent` contains:
+
+- A unique event identifier.
+- A non-negative simulation timestamp.
+- A deterministic sequence number.
+
+`JobSubmissionEvent` carries a complete normalized `JobSpec`. Its event
+timestamp must exactly match the job's submission time. Its serialized contract
+is published as `schemas/job-submission-event-v0.1.json`.
+
+## Deterministic event queue
+
+`EventQueue` stores future simulation events without using wall-clock time.
+
+Events are ordered by:
+
+1. Simulation timestamp.
+2. Sequence number.
+3. Event identifier.
+
+This gives deterministic ordering even when multiple jobs arrive at the same
+simulation time. Duplicate event identifiers are rejected. The queue supports
+non-destructive inspection, removal of the next event, removal of every event
+ready at a given timestamp, and deterministic snapshots of its contents.
+
+## Job admission
+
+`apply_job_submission` admits a submitted job into an immutable
+`SimulationState`.
+
+Admission requires the event timestamp to match the current state timestamp.
+It rejects duplicate job identifiers, creates an initial pending
+`JobRuntimeState`, records the submission as the latest transition time, and
+stores jobs and runtime states in canonical job-ID order.
+
+Admission does not increment the scheduling-round index because no scheduling
+decision has occurred. Existing jobs, runtime states, and active allocations
+are preserved, and the original state remains unchanged.
+
 ## Next components
 
 The simulator core will next add:
 
-- Job admission and submission events.
+- An event-processing loop integrating the clock, queue, and simulator state.
 - Progress advancement from predicted or observed throughput.
 - Completion events.
 - Explicit accounting for restart and migration delays.
