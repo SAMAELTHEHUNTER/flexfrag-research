@@ -569,6 +569,15 @@ def test_engine_applies_configured_transition_delays(
     )
 
     training_start_s = expected_end_s if expected_end_s is not None else 60.0
+    if expected_end_s is not None:
+        assert engine.next_boundary_timestamp_s == expected_end_s
+        engine.process_next_boundary()
+        assert engine.now_s == expected_end_s
+        resumed_snapshot = engine.history[-1].snapshot_metrics
+        assert resumed_snapshot is not None
+        assert resumed_snapshot.transitioning_job_count == 0
+        assert resumed_snapshot.estimated_goodput_samples_per_second == 224.0
+
     assert engine.next_boundary_timestamp_s == pytest.approx(
         training_start_s + 1000.0 / 7.0
     )

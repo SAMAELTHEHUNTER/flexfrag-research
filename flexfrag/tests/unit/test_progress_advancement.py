@@ -354,9 +354,20 @@ def test_engine_uses_delayed_completion_boundary() -> None:
     state = with_transition_delay(make_running_state(), 10.0)
     engine = SimulationEngine(state)
 
-    assert engine.next_boundary_timestamp_s == 30.0
+    assert engine.next_boundary_timestamp_s == 10.0
     assert engine.has_pending_work
 
+    engine.process_next_boundary()
+
+    assert engine.now_s == 10.0
+    assert engine.state.job_state_by_id("job-1").status == "running"
+    assert engine.state.job_state_by_id("job-1").attained_service_s == 0.0
+    resume_snapshot = engine.history[0].snapshot_metrics
+    assert resume_snapshot is not None
+    assert resume_snapshot.transitioning_job_count == 0
+    assert resume_snapshot.estimated_goodput_samples_per_second == 160.0
+
+    assert engine.next_boundary_timestamp_s == 30.0
     engine.process_next_boundary()
 
     assert engine.now_s == 30.0
@@ -479,3 +490,23 @@ def test_completion_only_history_is_deterministic() -> None:
     with pytest.raises(IndexError):
         first_engine.process_next_boundary()
     assert first_engine.history == original_history
+
+
+def test_zero_throughput_transition_end_is_processed() -> None:
+    state = with_transition_delay(
+        make_running_state(expected_throughput=0.0),
+        10.0,
+    )
+    engine = SimulationEngine(state)
+
+    assert engine.has_pending_work
+    assert engine.next_boundary_timestamp_s == 10.0
+
+    engine.process_next_boundary()
+
+    assert engine.now_s == 10.0
+    assert engine.state.job_state_by_id("job-1").status == "running"
+    assert engine.state.job_state_by_id("job-1").attained_service_s == 0.0
+    assert engine.history[0].completed_job_ids == ()
+    assert engine.next_boundary_timestamp_s is None
+    assert not engine.has_pending_work

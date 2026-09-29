@@ -96,6 +96,12 @@ class SimulationEngine:
             bool(self._event_queue)
             or next_completion_timestamp(self._state)
             is not None
+            or any(
+                job_state.status == "running"
+                and job_state.transition_end_time_s is not None
+                and job_state.transition_end_time_s > self.now_s
+                for job_state in self._state.job_states
+            )
         )
 
     @property
@@ -116,6 +122,14 @@ class SimulationEngine:
         )
         if completion_timestamp is not None:
             candidates.append(completion_timestamp)
+
+        candidates.extend(
+            job_state.transition_end_time_s
+            for job_state in self._state.job_states
+            if job_state.status == "running"
+            and job_state.transition_end_time_s is not None
+            and job_state.transition_end_time_s > self.now_s
+        )
 
         if not candidates:
             return None
