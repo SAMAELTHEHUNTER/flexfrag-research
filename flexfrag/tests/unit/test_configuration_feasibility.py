@@ -226,3 +226,83 @@ def test_fragmentation_requires_a_complete_gang() -> None:
     assert metrics.free_gpu_milli == 2000
     assert metrics.expected_unusable_gpu_milli == 2000.0
     assert metrics.fragmentation_ratio == 1.0
+
+
+def test_decision_fragmentation_delta_and_preemption() -> None:
+    from flexfrag.contracts import SchedulingDecision
+    from flexfrag.metrics import (
+        DecisionFragmentationDelta,
+        FragmentationDemand,
+        score_decision_fragmentation,
+    )
+    from flexfrag.simulator import apply_decision
+
+    selected = configuration(gpu_milli=750)
+    job = JobSpec(
+        job_id="job-1",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        configurations=(selected,),
+    )
+    state = SimulationState(
+        cluster=cluster(),
+        jobs=(job,),
+        job_states=(JobRuntimeState(job_id="job-1", status="pending"),),
+    )
+    allocation = Allocation(
+        allocation_id="allocation-1",
+        job_id="job-1",
+        configuration_id="config-1",
+        timestamp_s=0.0,
+        placements=(
+            ReplicaPlacement(
+                replica_index=0,
+                node_id="node-1",
+                gpu_device_id="gpu-1",
+                cpu_millicores=1000,
+                memory_mib=1024,
+                gpu_milli=750,
+            ),
+        ),
+        expected_throughput_steps_per_second=1.0,
+        expected_goodput_samples_per_second=32.0,
+    )
+    start = SchedulingDecision(
+        decision_id="start",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        allocations=(allocation,),
+    )
+    demands = (
+        FragmentationDemand(
+            demand_id="future-half-gpu-job",
+            configurations=(configuration(gpu_milli=500),),
+            weight=1.0,
+        ),
+    )
+
+    started = score_decision_fragmentation(state, start, demands)
+    assert started.before.free_gpu_milli == 2000
+    assert started.before.expected_unusable_gpu_milli == 0.0
+    assert started.after.free_gpu_milli == 1250
+    assert started.after.expected_unusable_gpu_milli == 250.0
+    assert started.delta_unusable_gpu_milli == 250.0
+    assert DecisionFragmentationDelta.model_validate_json(
+        started.model_dump_json()
+    ) == started
+
+    running = apply_decision(state, start)
+    preempt = SchedulingDecision(
+        decision_id="preempt",
+        round_id=running.round_id,
+        timestamp_s=running.timestamp_s,
+        preempt_job_ids=("job-1",),
+    )
+    stopped = score_decision_fragmentation(running, preempt, demands)
+
+    assert stopped.before.expected_unusable_gpu_milli == 250.0
+    assert stopped.after.expected_unusable_gpu_milli == 0.0
+    assert stopped.delta_unusable_gpu_milli == -250.0
+    assert state.job_state_by_id("job-1").status == "pending"
+    assert running.job_state_by_id("job-1").status == "running"

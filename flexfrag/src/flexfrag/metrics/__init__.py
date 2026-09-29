@@ -5,6 +5,10 @@ from flexfrag.metrics.completion import (
     JobCompletionSummary,
     summarize_job_completions,
 )
+from flexfrag.metrics.delta import (
+    DecisionFragmentationDelta,
+    score_decision_fragmentation,
+)
 from flexfrag.metrics.fragmentation import (
     FragmentationDemand,
     FragmentationMetrics,
@@ -20,6 +24,8 @@ from flexfrag.metrics.summary import (
 )
 
 __all__ = [
+    "DecisionFragmentationDelta",
+    "score_decision_fragmentation",
     "FragmentationDemand",
     "FragmentationMetrics",
     "calculate_fragmentation_metrics",
