@@ -558,6 +558,16 @@ def test_engine_applies_configured_transition_delays(
     assert job_state.restart_count == 1
     assert job_state.migration_count == 1
 
+    snapshot = engine.history[0].snapshot_metrics
+    assert snapshot is not None
+    assert snapshot.timestamp_s == 60.0
+    assert snapshot.running_job_count == 1
+    assert snapshot.reserved_cpu_millicores == 1000
+    assert snapshot.transitioning_job_count == int(expected_end_s is not None)
+    assert snapshot.estimated_goodput_samples_per_second == (
+        0.0 if expected_end_s is not None else 224.0
+    )
+
     training_start_s = expected_end_s if expected_end_s is not None else 60.0
     assert engine.next_boundary_timestamp_s == pytest.approx(
         training_start_s + 1000.0 / 7.0

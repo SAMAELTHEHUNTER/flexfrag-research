@@ -4,6 +4,7 @@ import math
 from collections.abc import Iterable
 
 from flexfrag.contracts import SchedulingDecision
+from flexfrag.metrics import calculate_snapshot_metrics
 from flexfrag.policies import SchedulingPolicy
 from flexfrag.simulator.admission import apply_job_submission
 from flexfrag.simulator.clock import SimulationClock
@@ -198,6 +199,7 @@ class SimulationEngine:
                 )
             ),
             decision=candidate_decision,
+            snapshot_metrics=calculate_snapshot_metrics(candidate_state),
         )
 
         self._clock.advance_to(next_timestamp_s)

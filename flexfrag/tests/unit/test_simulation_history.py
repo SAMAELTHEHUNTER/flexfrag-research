@@ -81,3 +81,29 @@ def test_boundary_rejects_mismatched_decision(
             round_id="round-000001",
             decision=decision,
         )
+
+
+def test_boundary_rejects_snapshot_at_different_time() -> None:
+    from flexfrag.metrics import ClusterSnapshotMetrics
+
+    snapshot = ClusterSnapshotMetrics(
+        timestamp_s=61.0,
+        running_job_count=0,
+        transitioning_job_count=0,
+        occupied_node_count=0,
+        reserved_cpu_millicores=0,
+        total_cpu_millicores=0,
+        reserved_memory_mib=0,
+        total_memory_mib=0,
+        reserved_gpu_milli=0,
+        total_gpu_capacity_milli=0,
+        estimated_goodput_samples_per_second=0.0,
+    )
+
+    with pytest.raises(ValidationError, match="snapshot time"):
+        SimulationBoundaryRecord(
+            boundary_index=0,
+            timestamp_s=60.0,
+            round_id="round-000001",
+            snapshot_metrics=snapshot,
+        )

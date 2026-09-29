@@ -7,6 +7,7 @@ from flexfrag.contracts import (
     Identifier,
     SchedulingDecision,
 )
+from flexfrag.metrics import ClusterSnapshotMetrics
 
 
 class SimulationBoundaryRecord(ContractModel):
@@ -19,6 +20,7 @@ class SimulationBoundaryRecord(ContractModel):
     submitted_job_ids: tuple[Identifier, ...] = ()
     completed_job_ids: tuple[Identifier, ...] = ()
     decision: SchedulingDecision | None = None
+    snapshot_metrics: ClusterSnapshotMetrics | None = None
 
     @model_validator(mode="after")
     def validate_boundary_record(self) -> SimulationBoundaryRecord:
@@ -29,6 +31,12 @@ class SimulationBoundaryRecord(ContractModel):
         ):
             if len(identifiers) != len(set(identifiers)):
                 raise ValueError(f"{name} contains duplicate IDs")
+
+        if (
+            self.snapshot_metrics is not None
+            and self.snapshot_metrics.timestamp_s != self.timestamp_s
+        ):
+            raise ValueError("snapshot time does not match boundary time")
 
         if self.decision is not None:
             if self.decision.round_id != self.round_id:
