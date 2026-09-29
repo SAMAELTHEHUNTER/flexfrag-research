@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 
 from flexfrag.contracts import JobRuntimeState
+from flexfrag.simulator.completion import effective_throughput
 from flexfrag.simulator.state import SimulationState
 
 
@@ -37,10 +38,6 @@ def advance_progress(
         )
 
     elapsed_s = target_time - state.timestamp_s
-
-    if elapsed_s == 0:
-        return state
-
     allocations_by_job_id = {
         allocation.job_id: allocation
         for allocation in state.active_allocations
@@ -49,6 +46,16 @@ def advance_progress(
         job.job_id: job
         for job in state.jobs
     }
+
+    has_finished_running_job = any(
+        job_state.status == "running"
+        and job_state.completed_steps
+        >= float(jobs_by_id[job_state.job_id].total_steps)
+        for job_state in state.job_states
+    )
+
+    if elapsed_s == 0 and not has_finished_running_job:
+        return state
 
     completed_job_ids: set[str] = set()
     next_job_states: list[JobRuntimeState] = []
@@ -60,11 +67,9 @@ def advance_progress(
 
         job = jobs_by_id[job_state.job_id]
         allocation = allocations_by_job_id[job_state.job_id]
-        throughput = (
-            job_state.observed_throughput_steps_per_second
-            if job_state.observed_throughput_steps_per_second
-            is not None
-            else allocation.expected_throughput_steps_per_second
+        throughput = effective_throughput(
+            job_state,
+            allocation,
         )
         remaining_steps = (
             float(job.total_steps) - job_state.completed_steps

@@ -62,6 +62,7 @@ def make_job(
 def make_running_state(
     *,
     total_steps: int = 100,
+    completed_steps: float = 0.0,
     expected_throughput: float = 5.0,
     observed_throughput: float | None = None,
 ) -> SimulationState:
@@ -98,6 +99,7 @@ def make_running_state(
             JobRuntimeState(
                 job_id=job.job_id,
                 status="running",
+                completed_steps=completed_steps,
                 observed_throughput_steps_per_second=(
                     observed_throughput
                 ),
@@ -123,7 +125,7 @@ def make_submission_event(
     )
 
 
-def test_engine_advances_running_job_before_submission() -> None:
+def test_external_event_before_completion_advances_progress() -> None:
     state = make_running_state(
         total_steps=100,
         expected_throughput=4.0,
@@ -131,21 +133,21 @@ def test_engine_advances_running_job_before_submission() -> None:
     event = make_submission_event(timestamp_s=10.0)
     engine = SimulationEngine(state, events=(event,))
 
-    engine.process_next_event_batch()
+    processed = engine.process_next_boundary()
 
     running_state = engine.state.job_state_by_id(
         "job-running"
     )
-    new_state = engine.state.job_state_by_id("job-new")
 
+    assert processed == (event,)
+    assert engine.now_s == 10.0
     assert running_state.status == "running"
     assert running_state.completed_steps == 40.0
     assert running_state.attained_service_s == 10.0
-    assert new_state.status == "pending"
-    assert engine.state.timestamp_s == 10.0
+    assert engine.state.job_state_by_id("job-new").status == "pending"
 
 
-def test_engine_records_completion_before_later_event() -> None:
+def test_completion_boundary_occurs_before_later_event() -> None:
     state = make_running_state(
         total_steps=40,
         expected_throughput=10.0,
@@ -153,18 +155,67 @@ def test_engine_records_completion_before_later_event() -> None:
     event = make_submission_event(timestamp_s=10.0)
     engine = SimulationEngine(state, events=(event,))
 
-    engine.process_next_event_batch()
-
+    first_boundary = engine.process_next_boundary()
     completed_state = engine.state.job_state_by_id(
         "job-running"
     )
 
+    assert first_boundary == ()
+    assert engine.now_s == 4.0
     assert completed_state.status == "completed"
     assert completed_state.completed_steps == 40.0
     assert completed_state.attained_service_s == 4.0
     assert completed_state.last_transition_time_s == 4.0
     assert engine.state.active_allocations == ()
+    assert engine.pending_events == (event,)
+
+    second_boundary = engine.process_next_boundary()
+
+    assert second_boundary == (event,)
+    assert engine.now_s == 10.0
     assert engine.state.job_state_by_id("job-new").status == "pending"
+
+
+def test_completion_and_event_share_same_boundary() -> None:
+    state = make_running_state(
+        total_steps=100,
+        expected_throughput=10.0,
+    )
+    event = make_submission_event(timestamp_s=10.0)
+    engine = SimulationEngine(state, events=(event,))
+
+    processed = engine.process_next_boundary()
+
+    assert processed == (event,)
+    assert engine.now_s == 10.0
+    assert (
+        engine.state.job_state_by_id("job-running").status
+        == "completed"
+    )
+    assert engine.state.job_state_by_id("job-new").status == "pending"
+    assert engine.state.active_allocations == ()
+
+
+def test_completion_boundary_requires_no_external_event() -> None:
+    state = make_running_state(
+        total_steps=40,
+        expected_throughput=10.0,
+    )
+    engine = SimulationEngine(state)
+
+    assert not engine.has_pending_events
+    assert engine.has_pending_work
+    assert engine.next_boundary_timestamp_s == 4.0
+
+    processed = engine.process_next_boundary()
+
+    assert processed == ()
+    assert engine.now_s == 4.0
+    assert (
+        engine.state.job_state_by_id("job-running").status
+        == "completed"
+    )
+    assert not engine.has_pending_work
 
 
 def test_engine_uses_observed_throughput() -> None:
@@ -176,12 +227,52 @@ def test_engine_uses_observed_throughput() -> None:
     event = make_submission_event(timestamp_s=10.0)
     engine = SimulationEngine(state, events=(event,))
 
-    engine.process_next_event_batch()
+    engine.process_next_boundary()
 
     job_state = engine.state.job_state_by_id("job-running")
 
     assert job_state.completed_steps == 60.0
     assert job_state.attained_service_s == 10.0
+
+
+def test_zero_throughput_has_no_internal_boundary() -> None:
+    state = make_running_state(
+        total_steps=100,
+        expected_throughput=0.0,
+    )
+    engine = SimulationEngine(state)
+
+    assert not engine.has_pending_events
+    assert not engine.has_pending_work
+    assert engine.next_boundary_timestamp_s is None
+
+    with pytest.raises(
+        IndexError,
+        match="has no pending events",
+    ):
+        engine.process_next_boundary()
+
+
+def test_already_finished_running_job_completes_now() -> None:
+    state = make_running_state(
+        total_steps=100,
+        completed_steps=100.0,
+        expected_throughput=5.0,
+    )
+    engine = SimulationEngine(state)
+
+    assert engine.next_boundary_timestamp_s == 0.0
+
+    processed = engine.process_next_boundary()
+
+    assert processed == ()
+    assert engine.now_s == 0.0
+    assert (
+        engine.state.job_state_by_id("job-running").status
+        == "completed"
+    )
+    assert engine.state.active_allocations == ()
+    assert not engine.has_pending_work
 
 
 def test_failed_event_does_not_publish_progress() -> None:
@@ -200,7 +291,7 @@ def test_failed_event_does_not_publish_progress() -> None:
     )
 
     with pytest.raises(EventProcessingError):
-        engine.process_next_event_batch()
+        engine.process_next_boundary()
 
     assert engine.state == initial_state
     assert engine.now_s == 0.0

@@ -5,6 +5,11 @@ from flexfrag.simulator.admission import (
     apply_job_submission,
 )
 from flexfrag.simulator.clock import SimulationClock
+from flexfrag.simulator.completion import (
+    effective_throughput,
+    next_completion_timestamp,
+    predict_job_completion_timestamp,
+)
 from flexfrag.simulator.decision import (
     DecisionValidationError,
     validate_decision_against_state,
@@ -45,5 +50,8 @@ __all__ = [
     "advance_progress",
     "apply_decision",
     "apply_job_submission",
+    "effective_throughput",
+    "next_completion_timestamp",
+    "predict_job_completion_timestamp",
     "validate_decision_against_state",
 ]

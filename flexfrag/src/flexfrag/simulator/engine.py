@@ -4,6 +4,7 @@ from collections.abc import Iterable
 
 from flexfrag.simulator.admission import apply_job_submission
 from flexfrag.simulator.clock import SimulationClock
+from flexfrag.simulator.completion import next_completion_timestamp
 from flexfrag.simulator.event_queue import EventQueue
 from flexfrag.simulator.events import (
     JobSubmissionEvent,
@@ -49,8 +50,36 @@ class SimulationEngine:
         return bool(self._event_queue)
 
     @property
+    def has_pending_work(self) -> bool:
+        return (
+            bool(self._event_queue)
+            or next_completion_timestamp(self._state)
+            is not None
+        )
+
+    @property
     def pending_events(self) -> tuple[SimulationEvent, ...]:
         return self._event_queue.snapshot()
+
+    @property
+    def next_boundary_timestamp_s(self) -> float | None:
+        candidates: list[float] = []
+
+        if self._event_queue:
+            candidates.append(
+                self._event_queue.peek().timestamp_s
+            )
+
+        completion_timestamp = next_completion_timestamp(
+            self._state
+        )
+        if completion_timestamp is not None:
+            candidates.append(completion_timestamp)
+
+        if not candidates:
+            return None
+
+        return min(candidates)
 
     def schedule_event(self, event: SimulationEvent) -> None:
         if event.timestamp_s < self._clock.now_s:
@@ -60,16 +89,18 @@ class SimulationEngine:
             )
         self._event_queue.push(event)
 
-    def process_next_event_batch(
+    def process_next_boundary(
         self,
     ) -> tuple[SimulationEvent, ...]:
-        if not self._event_queue:
+        next_timestamp_s = self.next_boundary_timestamp_s
+
+        if next_timestamp_s is None:
             raise IndexError(
-                "simulation engine has no pending events"
+                "simulation engine has no pending events "
+                "or completion boundaries"
             )
 
         ordered_events = self._event_queue.snapshot()
-        next_timestamp_s = ordered_events[0].timestamp_s
         ready_events = tuple(
             event
             for event in ordered_events
@@ -98,6 +129,13 @@ class SimulationEngine:
 
         self._state = candidate_state
         return ready_events
+
+    def process_next_event_batch(
+        self,
+    ) -> tuple[SimulationEvent, ...]:
+        """Backward-compatible alias for processing one boundary."""
+
+        return self.process_next_boundary()
 
     @staticmethod
     def _apply_event(

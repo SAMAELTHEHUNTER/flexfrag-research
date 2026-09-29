@@ -196,16 +196,40 @@ The simulation engine advances progress before applying the event batch at the
 new timestamp. Progress and event processing share the same atomic candidate
 state, so neither is published if an event in the batch fails.
 
-At this stage, completion time is recorded exactly, but scheduling is still
-triggered only by queued event timestamps. Internal completion events will
-later allow policies to react immediately when resources are released.
+## Completion prediction and boundaries
+
+`effective_throughput` selects the observed throughput when one is available
+and otherwise uses the active allocation's expected throughput.
+
+`predict_job_completion_timestamp` calculates a running job's completion time
+from its remaining work and effective throughput. Jobs that are not running or
+have zero effective throughput do not have a predicted completion timestamp.
+
+`next_completion_timestamp` returns the earliest predicted completion across
+all running jobs.
+
+The simulation engine chooses its next boundary as the earlier of:
+
+- The next queued external event timestamp.
+- The next predicted internal completion timestamp.
+
+This allows the engine to stop exactly when a running job finishes, release its
+allocation, and expose the resulting state before processing later events.
+Multiple completions at the same timestamp are applied together.
+
+`process_next_boundary` returns the external events processed at that boundary.
+For a completion-only boundary, it returns an empty tuple. The existing
+`process_next_event_batch` method remains as a compatibility alias.
+
+A zero-throughput running job has no completion boundary but can still advance
+when another external event moves simulation time forward.
 
 ## Next components
 
 The simulator core will next add:
 
-- Internal completion events and exact completion scheduling boundaries.
+- Policy execution after every submission or completion boundary.
 - Explicit accounting for restart and migration delays.
 - Metrics and event-history recording.
-- Policy execution within the event-processing loop.
+- Typed records for completion and scheduling boundaries.
 - Deterministic experiment execution and serialization.
