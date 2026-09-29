@@ -13,6 +13,7 @@ from flexfrag.simulator.events import (
     JobSubmissionEvent,
     SimulationEvent,
 )
+from flexfrag.simulator.history import SimulationBoundaryRecord
 from flexfrag.simulator.progress import advance_progress
 from flexfrag.simulator.state import SimulationState
 from flexfrag.simulator.transition import apply_decision
@@ -54,6 +55,7 @@ class SimulationEngine:
         self._event_queue = EventQueue()
         self._policy = policy
         self._last_decision: SchedulingDecision | None = None
+        self._history: list[SimulationBoundaryRecord] = []
 
         for event in events:
             self.schedule_event(event)
@@ -73,6 +75,11 @@ class SimulationEngine:
     @property
     def last_decision(self) -> SchedulingDecision | None:
         return self._last_decision
+
+    @property
+    def history(self) -> tuple[SimulationBoundaryRecord, ...]:
+        """Return a tuple snapshot of successful boundary records."""
+        return tuple(self._history)
 
     @property
     def has_pending_events(self) -> bool:
@@ -147,6 +154,7 @@ class SimulationEngine:
                 event,
             )
 
+        boundary_round_id = candidate_state.round_id
         candidate_decision: SchedulingDecision | None = None
 
         if self._policy is not None:
@@ -160,6 +168,34 @@ class SimulationEngine:
                 migration_delay_s=self._migration_delay_s,
             )
 
+        previously_completed_job_ids = {
+            job_state.job_id
+            for job_state in self._state.job_states
+            if job_state.status == "completed"
+        }
+        boundary_record = SimulationBoundaryRecord(
+            boundary_index=len(self._history),
+            timestamp_s=next_timestamp_s,
+            round_id=boundary_round_id,
+            processed_event_ids=tuple(
+                event.event_id for event in ready_events
+            ),
+            submitted_job_ids=tuple(
+                event.job.job_id
+                for event in ready_events
+                if isinstance(event, JobSubmissionEvent)
+            ),
+            completed_job_ids=tuple(
+                sorted(
+                    job_state.job_id
+                    for job_state in candidate_state.job_states
+                    if job_state.status == "completed"
+                    and job_state.job_id not in previously_completed_job_ids
+                )
+            ),
+            decision=candidate_decision,
+        )
+
         self._clock.advance_to(next_timestamp_s)
 
         for expected_event in ready_events:
@@ -171,6 +207,7 @@ class SimulationEngine:
 
         self._state = candidate_state
         self._last_decision = candidate_decision
+        self._history.append(boundary_record)
         return ready_events
 
     def process_next_event_batch(

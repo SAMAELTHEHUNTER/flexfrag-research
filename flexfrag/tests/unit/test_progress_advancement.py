@@ -10,9 +10,15 @@ from flexfrag.contracts import (
     JobSpec,
     NodeSpec,
     ReplicaPlacement,
+    SchedulingDecision,
+    SchedulingRound,
 )
+from flexfrag.policies import NoOpPolicy
 from flexfrag.simulator import (
+    JobSubmissionEvent,
     ProgressAdvanceError,
+    SimulationBoundaryRecord,
+    SimulationEngine,
     SimulationState,
     advance_progress,
 )
@@ -345,8 +351,6 @@ def test_zero_throughput_service_excludes_transition_delay() -> None:
 
 
 def test_engine_uses_delayed_completion_boundary() -> None:
-    from flexfrag.simulator.engine import SimulationEngine
-
     state = with_transition_delay(make_running_state(), 10.0)
     engine = SimulationEngine(state)
 
@@ -359,3 +363,119 @@ def test_engine_uses_delayed_completion_boundary() -> None:
     assert engine.state.job_state_by_id("job-1").status == "completed"
     assert engine.state.job_state_by_id("job-1").attained_service_s == 20.0
     assert not engine.has_pending_work
+
+
+def make_history_submission(
+    job_id: str,
+    timestamp_s: float,
+    sequence: int,
+) -> JobSubmissionEvent:
+    values = make_job().model_dump()
+    values.update(
+        job_id=job_id,
+        submission_time_s=timestamp_s,
+    )
+    return JobSubmissionEvent(
+        event_id=f"submit-{job_id}",
+        timestamp_s=timestamp_s,
+        sequence=sequence,
+        job=JobSpec.model_validate(values),
+    )
+
+
+@pytest.mark.parametrize("with_policy", [False, True])
+def test_engine_records_ordered_boundary_history(with_policy: bool) -> None:
+    state = make_running_state(total_steps=25)
+    events = (
+        make_history_submission("job-2", 5.0, 0),
+        make_history_submission("job-3", 10.0, 1),
+    )
+    engine = SimulationEngine(
+        state,
+        events=events,
+        policy=NoOpPolicy() if with_policy else None,
+    )
+
+    assert engine.history == ()
+    engine.process_next_boundary()
+
+    first_snapshot = engine.history
+    first = first_snapshot[0]
+    assert first.boundary_index == 0
+    assert first.timestamp_s == 5.0
+    assert first.round_id == state.round_id
+    assert first.processed_event_ids == ("submit-job-2",)
+    assert first.submitted_job_ids == ("job-2",)
+    assert first.completed_job_ids == ("job-1",)
+    assert first.decision == engine.last_decision
+    assert (first.decision is not None) == with_policy
+
+    engine.process_next_boundary()
+
+    assert len(first_snapshot) == 1
+    assert len(engine.history) == 2
+    second = engine.history[1]
+    assert second.boundary_index == 1
+    assert second.timestamp_s == 10.0
+    assert second.processed_event_ids == ("submit-job-3",)
+    assert second.submitted_job_ids == ("job-3",)
+    assert second.completed_job_ids == ()
+    assert second.decision == engine.last_decision
+    assert not engine.has_pending_work
+
+    for record in engine.history:
+        restored = SimulationBoundaryRecord.model_validate_json(
+            record.model_dump_json()
+        )
+        assert restored == record
+
+
+class FailingHistoryPolicy(NoOpPolicy):
+    def schedule(
+        self,
+        scheduling_round: SchedulingRound,
+    ) -> SchedulingDecision:
+        raise ValueError("intentional history test failure")
+
+
+def test_failed_boundary_does_not_change_history_or_engine() -> None:
+    state = make_running_state(total_steps=25)
+    event = make_history_submission("job-2", 5.0, 0)
+    engine = SimulationEngine(
+        state,
+        events=(event,),
+        policy=FailingHistoryPolicy(),
+    )
+    original_state_json = engine.state.model_dump_json()
+    original_events = engine.pending_events
+
+    with pytest.raises(ValueError, match="intentional history test failure"):
+        engine.process_next_boundary()
+
+    assert engine.history == ()
+    assert engine.now_s == 0.0
+    assert engine.state.model_dump_json() == original_state_json
+    assert engine.pending_events == original_events
+    assert engine.last_decision is None
+
+
+def test_completion_only_history_is_deterministic() -> None:
+    state = make_running_state(total_steps=25)
+    first_engine = SimulationEngine(state)
+    second_engine = SimulationEngine(state)
+
+    first_engine.process_next_boundary()
+    second_engine.process_next_boundary()
+
+    assert first_engine.history == second_engine.history
+    record = first_engine.history[0]
+    assert record.timestamp_s == 5.0
+    assert record.processed_event_ids == ()
+    assert record.submitted_job_ids == ()
+    assert record.completed_job_ids == ("job-1",)
+    assert record.decision is None
+
+    original_history = first_engine.history
+    with pytest.raises(IndexError):
+        first_engine.process_next_boundary()
+    assert first_engine.history == original_history

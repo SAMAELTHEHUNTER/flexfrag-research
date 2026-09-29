@@ -27,6 +27,7 @@ from flexfrag.simulator.events import (
     JobSubmissionEvent,
     SimulationEvent,
 )
+from flexfrag.simulator.history import SimulationBoundaryRecord
 from flexfrag.simulator.progress import (
     ProgressAdvanceError,
     advance_progress,
@@ -43,6 +44,7 @@ __all__ = [
     "JobAdmissionError",
     "JobSubmissionEvent",
     "ProgressAdvanceError",
+    "SimulationBoundaryRecord",
     "SimulationClock",
     "SimulationEngine",
     "SimulationEvent",
