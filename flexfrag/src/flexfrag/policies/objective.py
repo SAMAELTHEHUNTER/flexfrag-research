@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+from pydantic import Field
+
+from flexfrag.contracts import (
+    ContractModel,
+    SchedulingDecision,
+)
+from flexfrag.metrics import (
+    FragmentationDemand,
+    score_decision_fragmentation,
+)
+from flexfrag.simulator.transition import apply_decision
+
+if TYPE_CHECKING:
+    from flexfrag.simulator import SimulationState
+
+
+class ObjectiveParameters(ContractModel):
+    """Explicit scales and weights for a small-instance objective."""
+
+    horizon_s: float = Field(gt=0, allow_inf_nan=False)
+    goodput_reference_samples_per_second: float = Field(
+        gt=0,
+        allow_inf_nan=False,
+    )
+    fragmentation_reference_gpu_milli: float = Field(
+        gt=0,
+        allow_inf_nan=False,
+    )
+    transition_reference_s: float = Field(
+        gt=0,
+        allow_inf_nan=False,
+    )
+    fragmentation_weight: float = Field(
+        ge=0,
+        allow_inf_nan=False,
+    )
+    transition_weight: float = Field(
+        ge=0,
+        allow_inf_nan=False,
+    )
+
+
+class DecisionObjectiveScore(ContractModel):
+    """Measured components and normalized value for one decision."""
+
+    weighted_goodput_samples_per_second: float = Field(
+        ge=0,
+        allow_inf_nan=False,
+    )
+    delta_unusable_gpu_milli: float = Field(
+        allow_inf_nan=False,
+    )
+    new_transition_delay_s: float = Field(
+        ge=0,
+        allow_inf_nan=False,
+    )
+    value: float = Field(allow_inf_nan=False)
+
+
+def score_decision_objective(
+    state: SimulationState,
+    decision: SchedulingDecision,
+    demands: Sequence[FragmentationDemand],
+    parameters: ObjectiveParameters,
+) -> DecisionObjectiveScore:
+    """Score a complete decision using predicted rates over a horizon."""
+    next_state = apply_decision(state, decision)
+    fragmentation = score_decision_fragmentation(
+        state,
+        decision,
+        demands,
+    )
+    previous_by_job = {
+        allocation.job_id: allocation
+        for allocation in state.active_allocations
+    }
+    previous_states = {
+        job_state.job_id: job_state
+        for job_state in state.job_states
+    }
+    jobs_by_id = {job.job_id: job for job in state.jobs}
+
+    weighted_samples = 0.0
+    new_transition_delay_s = 0.0
+
+    for allocation in decision.allocations:
+        job = jobs_by_id[allocation.job_id]
+        before = previous_states[allocation.job_id]
+        after = next_state.job_state_by_id(allocation.job_id)
+        previous = previous_by_job.get(allocation.job_id)
+
+        delay_s = max(
+            0.0,
+            (
+                after.transition_end_time_s or state.timestamp_s
+            ) - state.timestamp_s,
+        )
+        changed = (
+            before.status != "running"
+            or previous is None
+            or previous.configuration_id != allocation.configuration_id
+            or previous.placements != allocation.placements
+        )
+        if changed:
+            new_transition_delay_s += delay_s
+
+        throughput = allocation.expected_throughput_steps_per_second
+        if throughput <= 0:
+            continue
+
+        available_s = max(0.0, parameters.horizon_s - delay_s)
+        remaining_steps = max(
+            0.0,
+            float(job.total_steps) - after.completed_steps,
+        )
+        productive_s = min(
+            available_s,
+            remaining_steps / throughput,
+        )
+        weighted_samples += (
+            job.fairness_weight
+            * allocation.expected_goodput_samples_per_second
+            * productive_s
+        )
+
+    weighted_rate = weighted_samples / parameters.horizon_s
+    delta_gpu_milli = fragmentation.delta_unusable_gpu_milli
+    value = (
+        weighted_rate
+        / parameters.goodput_reference_samples_per_second
+        - parameters.fragmentation_weight
+        * delta_gpu_milli
+        / parameters.fragmentation_reference_gpu_milli
+        - parameters.transition_weight
+        * new_transition_delay_s
+        / parameters.transition_reference_s
+    )
+
+    return DecisionObjectiveScore(
+        weighted_goodput_samples_per_second=weighted_rate,
+        delta_unusable_gpu_milli=delta_gpu_milli,
+        new_transition_delay_s=new_transition_delay_s,
+        value=value,
+    )

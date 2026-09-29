@@ -1,0 +1,220 @@
+import pytest
+
+from flexfrag.contracts import (
+    Allocation,
+    ClusterSpec,
+    GPUDeviceSpec,
+    JobConfiguration,
+    JobRuntimeState,
+    JobSpec,
+    NodeSpec,
+    ReplicaPlacement,
+    SchedulingDecision,
+)
+from flexfrag.metrics import FragmentationDemand
+from flexfrag.policies.objective import (
+    ObjectiveParameters,
+    score_decision_objective,
+)
+from flexfrag.simulator import SimulationState, apply_decision
+
+
+def make_state_and_allocation() -> tuple[SimulationState, Allocation]:
+    selected = JobConfiguration(
+        configuration_id="three-quarters",
+        gpu_type="a100",
+        replicas=1,
+        gpu_milli_per_replica=750,
+        cpu_millicores_per_replica=1000,
+        memory_mib_per_replica=1024,
+        global_batch_size=32,
+        local_batch_size=32,
+        predicted_throughput_steps_per_second=1.0,
+        predicted_goodput_samples_per_second=32.0,
+    )
+    job = JobSpec(
+        job_id="job-1",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        configurations=(selected,),
+    )
+    cluster = ClusterSpec(
+        cluster_id="cluster-1",
+        nodes=tuple(
+            NodeSpec(
+                node_id=f"node-{index}",
+                cpu_millicores=2000,
+                memory_mib=4096,
+                gpus=(
+                    GPUDeviceSpec(
+                        device_id=f"gpu-{index}",
+                        gpu_type="a100",
+                        memory_mib=40960,
+                    ),
+                ),
+            )
+            for index in (1, 2)
+        ),
+    )
+    state = SimulationState(
+        cluster=cluster,
+        jobs=(job,),
+        job_states=(JobRuntimeState(job_id="job-1", status="pending"),),
+    )
+    allocation = Allocation(
+        allocation_id="allocation-1",
+        job_id="job-1",
+        configuration_id="three-quarters",
+        timestamp_s=0.0,
+        placements=(
+            ReplicaPlacement(
+                replica_index=0,
+                node_id="node-1",
+                gpu_device_id="gpu-1",
+                cpu_millicores=1000,
+                memory_mib=1024,
+                gpu_milli=750,
+            ),
+        ),
+        expected_throughput_steps_per_second=1.0,
+        expected_goodput_samples_per_second=32.0,
+    )
+    return state, allocation
+
+
+def future_demand() -> tuple[FragmentationDemand, ...]:
+    return (
+        FragmentationDemand(
+            demand_id="half-gpu",
+            configurations=(
+                JobConfiguration(
+                    configuration_id="half",
+                    gpu_type="a100",
+                    replicas=1,
+                    gpu_milli_per_replica=500,
+                    cpu_millicores_per_replica=1000,
+                    memory_mib_per_replica=1024,
+                    global_batch_size=32,
+                    local_batch_size=32,
+                    predicted_throughput_steps_per_second=1.0,
+                    predicted_goodput_samples_per_second=32.0,
+                ),
+            ),
+            weight=1.0,
+        ),
+    )
+
+
+def parameters(*, horizon_s: float = 10.0) -> ObjectiveParameters:
+    return ObjectiveParameters(
+        horizon_s=horizon_s,
+        goodput_reference_samples_per_second=32.0,
+        fragmentation_reference_gpu_milli=250.0,
+        transition_reference_s=12.0,
+        fragmentation_weight=0.5,
+        transition_weight=0.25,
+    )
+
+
+def test_start_score_balances_goodput_and_fragmentation() -> None:
+    state, allocation = make_state_and_allocation()
+    decision = SchedulingDecision(
+        decision_id="start",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        allocations=(allocation,),
+    )
+
+    score = score_decision_objective(
+        state, decision, future_demand(), parameters()
+    )
+
+    assert score.weighted_goodput_samples_per_second == 32.0
+    assert score.delta_unusable_gpu_milli == 250.0
+    assert score.new_transition_delay_s == 0.0
+    assert score.value == 0.5
+
+
+def test_migration_delay_reduces_horizon_goodput() -> None:
+    state, allocation = make_state_and_allocation()
+    start = SchedulingDecision(
+        decision_id="start",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        allocations=(allocation,),
+    )
+    running = apply_decision(state, start)
+    moved_values = allocation.model_dump()
+    moved_values["allocation_id"] = "allocation-2"
+    moved_values["placements"][0]["node_id"] = "node-2"
+    moved_values["placements"][0]["gpu_device_id"] = "gpu-2"
+    moved_values["restart_cost_s"] = 5.0
+    moved_values["migration_cost_s"] = 7.0
+    moved = Allocation.model_validate(moved_values)
+    migration = SchedulingDecision(
+        decision_id="migrate",
+        round_id=running.round_id,
+        timestamp_s=running.timestamp_s,
+        allocations=(moved,),
+    )
+
+    score = score_decision_objective(
+        running,
+        migration,
+        future_demand(),
+        parameters(horizon_s=20.0),
+    )
+
+    assert score.weighted_goodput_samples_per_second == pytest.approx(12.8)
+    assert score.delta_unusable_gpu_milli == 0.0
+    assert score.new_transition_delay_s == 12.0
+    assert score.value == pytest.approx(0.15)
+
+    keep = SchedulingDecision(
+        decision_id="keep",
+        round_id=running.round_id,
+        timestamp_s=running.timestamp_s,
+        allocations=(allocation,),
+    )
+    keep_score = score_decision_objective(
+        running,
+        keep,
+        future_demand(),
+        parameters(horizon_s=20.0),
+    )
+    assert keep_score.value == 1.0
+    assert keep_score.value > score.value
+
+
+def test_existing_transition_reduces_goodput_without_new_cost() -> None:
+    state, allocation = make_state_and_allocation()
+    start = SchedulingDecision(
+        decision_id="start",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        allocations=(allocation,),
+    )
+    running = apply_decision(state, start)
+
+    values = running.model_dump()
+    values["job_states"][0]["transition_end_time_s"] = 10.0
+    delayed = SimulationState.model_validate(values)
+    keep = SchedulingDecision(
+        decision_id="keep",
+        round_id=delayed.round_id,
+        timestamp_s=delayed.timestamp_s,
+        allocations=(allocation,),
+    )
+
+    score = score_decision_objective(
+        delayed,
+        keep,
+        future_demand(),
+        parameters(horizon_s=20.0),
+    )
+
+    assert score.weighted_goodput_samples_per_second == 16.0
+    assert score.delta_unusable_gpu_milli == 0.0
+    assert score.new_transition_delay_s == 0.0
+    assert score.value == 0.5
