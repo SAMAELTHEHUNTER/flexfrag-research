@@ -107,3 +107,12 @@ The default of zero preserves older scenarios whose GPU memory demand is
 unknown; it must not be interpreted as a measured zero-memory requirement.
 This capacity check does not model MIG partition geometry or runtime memory
 peaks.
+
+### Pending-time metrics
+
+Every experiment result includes `pending_times`, measured from the initial
+snapshot through the experiment horizon. It records each admitted job's time
+in the pending state, including intervals after preemption and time still
+pending at the horizon. It reports the mean and interpolated p99 across all
+admitted jobs. Waiting before the initial snapshot is excluded, and the
+metric does not estimate how much longer unfinished jobs would wait.

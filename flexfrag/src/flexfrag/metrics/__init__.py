@@ -22,6 +22,11 @@ from flexfrag.metrics.summary import (
     TimeWeightedMetrics,
     summarize_time_weighted_metrics,
 )
+from flexfrag.metrics.waiting import (
+    JobPendingTime,
+    PendingTimeSummary,
+    summarize_pending_times,
+)
 
 __all__ = [
     "DecisionFragmentationDelta",
@@ -32,8 +37,11 @@ __all__ = [
     "ClusterSnapshotMetrics",
     "JobCompletionMetrics",
     "JobCompletionSummary",
+    "JobPendingTime",
+    "PendingTimeSummary",
     "TimeWeightedMetrics",
     "calculate_snapshot_metrics",
     "summarize_job_completions",
+    "summarize_pending_times",
     "summarize_time_weighted_metrics",
 ]
