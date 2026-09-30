@@ -245,3 +245,53 @@ def test_reference_policy_prefers_less_fragmented_configuration() -> None:
     assert decision.allocations[0].configuration_id == "half"
     assert decision.objective_components["delta_unusable_gpu_milli"] == 0.0
     assert decision.objective_components["value"] == 1.0
+
+
+def test_fixed_horizon_compares_reference_and_noop_policy() -> None:
+    from flexfrag.experiments import ExperimentResult, run_experiment
+    from flexfrag.policies import NoOpPolicy, ReferencePolicy
+
+    original, _ = make_state_and_allocation()
+    values = original.model_dump()
+    values["jobs"][0]["total_steps"] = 10
+    state = SimulationState.model_validate(values)
+    demands = future_demand()
+
+    reference = run_experiment(
+        state,
+        (),
+        ReferencePolicy(demands, parameters()),
+        demands,
+        horizon_s=20.0,
+    )
+    noop = run_experiment(
+        state,
+        (),
+        NoOpPolicy(),
+        demands,
+        horizon_s=20.0,
+    )
+
+    assert reference.policy_name == "reference"
+    assert [record.timestamp_s for record in reference.history] == [
+        0.0,
+        10.0,
+        20.0,
+    ]
+    assert reference.history[-1].decision is None
+    assert reference.time_weighted_metrics.duration_s == 20.0
+    assert reference.time_weighted_metrics.gpu_milli_seconds == 7500.0
+    assert reference.time_weighted_metrics.estimated_goodput_samples == 320.0
+    assert reference.job_completions.completed_job_count == 1
+    assert reference.job_completions.mean_jct_s == 10.0
+    assert reference.final_state.timestamp_s == 20.0
+
+    assert noop.policy_name == "noop"
+    assert noop.time_weighted_metrics.duration_s == 20.0
+    assert noop.time_weighted_metrics.estimated_goodput_samples == 0.0
+    assert noop.job_completions.completed_job_count == 0
+
+    restored = ExperimentResult.model_validate_json(
+        reference.model_dump_json()
+    )
+    assert restored == reference

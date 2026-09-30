@@ -24,7 +24,9 @@ from flexfrag.simulator.event_queue import (
     EventQueue,
 )
 from flexfrag.simulator.events import (
+    ExperimentEndEvent,
     JobSubmissionEvent,
+    SchedulingTickEvent,
     SimulationEvent,
 )
 from flexfrag.simulator.history import SimulationBoundaryRecord
@@ -41,10 +43,12 @@ __all__ = [
     "EventProcessingError",
     "EventQueue",
     "EventSchedulingError",
+    "ExperimentEndEvent",
     "JobAdmissionError",
     "JobSubmissionEvent",
     "ProgressAdvanceError",
     "SimulationBoundaryRecord",
+    "SchedulingTickEvent",
     "SimulationClock",
     "SimulationEngine",
     "SimulationEvent",

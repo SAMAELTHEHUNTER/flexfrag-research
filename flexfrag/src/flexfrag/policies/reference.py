@@ -54,6 +54,10 @@ class ReferencePolicy:
     def name(self) -> str:
         return "reference"
 
+    @property
+    def max_pending_wait_s(self) -> float | None:
+        return self._max_pending_wait_s
+
     def schedule(
         self,
         scheduling_round: SchedulingRound,

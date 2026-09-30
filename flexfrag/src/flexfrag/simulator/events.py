@@ -28,3 +28,15 @@ class JobSubmissionEvent(SimulationEvent):
                 "submission-event timestamp must match job submission time"
             )
         return self
+
+
+class SchedulingTickEvent(SimulationEvent):
+    """Trigger a scheduling decision at a chosen simulation time."""
+
+    kind: Literal["scheduling_tick"] = "scheduling_tick"
+
+
+class ExperimentEndEvent(SimulationEvent):
+    """Record the final state without scheduling beyond the horizon."""
+
+    kind: Literal["experiment_end"] = "experiment_end"

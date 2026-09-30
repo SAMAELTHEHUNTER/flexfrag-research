@@ -1,3 +1,5 @@
+import pytest
+
 from flexfrag.contracts import (
     Allocation,
     ClusterSpec,
@@ -325,3 +327,70 @@ def test_reference_policy_selects_higher_goodput_configuration() -> None:
     assert len(decision.allocations) == 1
     assert decision.allocations[0].configuration_id == "fast"
     assert decision.objective_components["value"] == 2.0
+
+
+def test_experiment_runner_inherits_reference_wait_threshold() -> None:
+    from flexfrag.experiments import run_experiment
+    from flexfrag.metrics import FragmentationDemand
+    from flexfrag.policies import ReferencePolicy
+    from flexfrag.policies.objective import ObjectiveParameters
+    from flexfrag.simulator import SimulationState
+
+    scheduling_round = make_round(5.0)
+    state = SimulationState(
+        timestamp_s=scheduling_round.timestamp_s,
+        cluster=scheduling_round.cluster,
+        jobs=scheduling_round.jobs,
+        job_states=scheduling_round.job_states,
+        active_allocations=scheduling_round.active_allocations,
+    )
+    demands = (
+        FragmentationDemand(
+            demand_id="full-gpu-demand",
+            configurations=scheduling_round.jobs[0].configurations,
+            weight=1.0,
+        ),
+    )
+    policy = ReferencePolicy(
+        demands,
+        ObjectiveParameters(
+            horizon_s=10.0,
+            goodput_reference_samples_per_second=32.0,
+            fragmentation_reference_gpu_milli=1000.0,
+            transition_reference_s=10.0,
+            fragmentation_weight=0.5,
+            transition_weight=0.25,
+        ),
+        max_pending_wait_s=10.0,
+    )
+
+    result = run_experiment(
+        state,
+        (),
+        policy,
+        demands,
+        horizon_s=12.0,
+    )
+
+    assert [record.timestamp_s for record in result.history] == [
+        5.0,
+        10.0,
+        12.0,
+    ]
+    assert result.final_state.job_state_by_id("waiting").status == "running"
+    assert result.final_state.job_state_by_id("running").status == "pending"
+    assert result.history[-1].decision is None
+    assert result.time_weighted_metrics.duration_s == 7.0
+
+    with pytest.raises(
+        ValueError,
+        match="runner pending-wait threshold differs",
+    ):
+        run_experiment(
+            state,
+            (),
+            policy,
+            demands,
+            horizon_s=12.0,
+            max_pending_wait_s=5.0,
+        )

@@ -15,7 +15,9 @@ from flexfrag.simulator.clock import SimulationClock
 from flexfrag.simulator.completion import next_completion_timestamp
 from flexfrag.simulator.event_queue import EventQueue
 from flexfrag.simulator.events import (
+    ExperimentEndEvent,
     JobSubmissionEvent,
+    SchedulingTickEvent,
     SimulationEvent,
 )
 from flexfrag.simulator.history import SimulationBoundaryRecord
@@ -221,7 +223,10 @@ class SimulationEngine:
         boundary_round_id = candidate_state.round_id
         candidate_decision: SchedulingDecision | None = None
 
-        if self._policy is not None:
+        if self._policy is not None and not any(
+            isinstance(event, ExperimentEndEvent)
+            for event in ready_events
+        ):
             candidate_decision = self._policy.schedule(
                 candidate_state.to_scheduling_round()
             )
@@ -292,6 +297,8 @@ class SimulationEngine:
     ) -> SimulationState:
         if isinstance(event, JobSubmissionEvent):
             return apply_job_submission(state, event)
+        if isinstance(event, SchedulingTickEvent | ExperimentEndEvent):
+            return state
 
         raise EventProcessingError(
             f"unsupported simulation event type: "
