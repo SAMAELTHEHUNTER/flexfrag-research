@@ -189,3 +189,139 @@ def test_engine_handles_already_overdue_pending_job_once() -> None:
     assert engine.now_s == 12.0
     assert len(engine.history) == 1
     assert engine.next_boundary_timestamp_s == 112.0
+
+
+def test_reference_policy_preserves_custom_round_id() -> None:
+    from flexfrag.metrics import FragmentationDemand
+    from flexfrag.policies import ReferencePolicy
+    from flexfrag.policies.objective import ObjectiveParameters
+
+    values = make_round(5.0).model_dump()
+    values["round_id"] = "custom-round"
+    scheduling_round = SchedulingRound.model_validate(values)
+    demand = FragmentationDemand(
+        demand_id="full-gpu-demand",
+        configurations=scheduling_round.jobs[0].configurations,
+        weight=1.0,
+    )
+    parameters = ObjectiveParameters(
+        horizon_s=10.0,
+        goodput_reference_samples_per_second=32.0,
+        fragmentation_reference_gpu_milli=1000.0,
+        transition_reference_s=10.0,
+        fragmentation_weight=0.5,
+        transition_weight=0.25,
+    )
+    policy = ReferencePolicy(
+        (demand,),
+        parameters,
+        max_pending_wait_s=10.0,
+    )
+
+    decision = policy.schedule(scheduling_round)
+
+    assert decision.round_id == "custom-round"
+    assert decision.timestamp_s == 5.0
+    assert {item.job_id for item in decision.allocations} == {"running"}
+    assert decision.diagnostics["policy"] == "reference"
+    assert decision.objective_components["value"] > 0
+
+
+def test_reference_policy_serves_job_at_pending_wait_boundary() -> None:
+    from flexfrag.metrics import FragmentationDemand
+    from flexfrag.policies import ReferencePolicy
+    from flexfrag.policies.objective import ObjectiveParameters
+    from flexfrag.simulator import SimulationEngine, SimulationState
+
+    scheduling_round = make_round(5.0)
+    state = SimulationState(
+        timestamp_s=scheduling_round.timestamp_s,
+        cluster=scheduling_round.cluster,
+        jobs=scheduling_round.jobs,
+        job_states=scheduling_round.job_states,
+        active_allocations=scheduling_round.active_allocations,
+    )
+    policy = ReferencePolicy(
+        (
+            FragmentationDemand(
+                demand_id="full-gpu-demand",
+                configurations=scheduling_round.jobs[0].configurations,
+                weight=1.0,
+            ),
+        ),
+        ObjectiveParameters(
+            horizon_s=10.0,
+            goodput_reference_samples_per_second=32.0,
+            fragmentation_reference_gpu_milli=1000.0,
+            transition_reference_s=10.0,
+            fragmentation_weight=0.5,
+            transition_weight=0.25,
+        ),
+        max_pending_wait_s=10.0,
+    )
+    engine = SimulationEngine(
+        state,
+        policy=policy,
+        max_pending_wait_s=10.0,
+    )
+
+    assert engine.next_boundary_timestamp_s == 10.0
+    engine.process_next_boundary()
+
+    assert engine.now_s == 10.0
+    assert engine.state.job_state_by_id("waiting").status == "running"
+    assert engine.state.job_state_by_id("running").status == "pending"
+    assert engine.last_decision is not None
+    assert engine.last_decision.preempt_job_ids == ("running",)
+
+
+def test_reference_policy_selects_higher_goodput_configuration() -> None:
+    from flexfrag.contracts import JobSpec
+    from flexfrag.metrics import FragmentationDemand
+    from flexfrag.policies import ReferencePolicy
+    from flexfrag.policies.objective import ObjectiveParameters
+
+    original = make_round(0.0)
+    waiting_job = next(
+        job for job in original.jobs if job.job_id == "waiting"
+    )
+    fast_values = waiting_job.configurations[0].model_dump()
+    fast_values["configuration_id"] = "fast"
+    fast_values["predicted_goodput_samples_per_second"] = 64.0
+
+    job_values = waiting_job.model_dump()
+    job_values["configurations"] += (fast_values,)
+    job = JobSpec.model_validate(job_values)
+
+    scheduling_round = SchedulingRound(
+        round_id="choose-goodput",
+        timestamp_s=0.0,
+        cluster=original.cluster,
+        jobs=(job,),
+        job_states=(
+            JobRuntimeState(job_id="waiting", status="pending"),
+        ),
+    )
+    policy = ReferencePolicy(
+        (
+            FragmentationDemand(
+                demand_id="full-gpu-demand",
+                configurations=(waiting_job.configurations[0],),
+                weight=1.0,
+            ),
+        ),
+        ObjectiveParameters(
+            horizon_s=10.0,
+            goodput_reference_samples_per_second=32.0,
+            fragmentation_reference_gpu_milli=1000.0,
+            transition_reference_s=10.0,
+            fragmentation_weight=0.0,
+            transition_weight=0.0,
+        ),
+    )
+
+    decision = policy.schedule(scheduling_round)
+
+    assert len(decision.allocations) == 1
+    assert decision.allocations[0].configuration_id == "fast"
+    assert decision.objective_components["value"] == 2.0
