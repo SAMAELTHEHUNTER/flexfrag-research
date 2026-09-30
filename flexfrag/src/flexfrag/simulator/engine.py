@@ -9,6 +9,7 @@ from flexfrag.metrics import (
     calculate_snapshot_metrics,
 )
 from flexfrag.policies import SchedulingPolicy
+from flexfrag.policies.fairness import pending_since_s
 from flexfrag.simulator.admission import apply_job_submission
 from flexfrag.simulator.clock import SimulationClock
 from flexfrag.simulator.completion import next_completion_timestamp
@@ -42,6 +43,7 @@ class SimulationEngine:
         *,
         restart_delay_s: float | None = None,
         migration_delay_s: float | None = None,
+        max_pending_wait_s: float | None = None,
     ) -> None:
         for name, delay in (
             ("restart_delay_s", restart_delay_s),
@@ -56,6 +58,16 @@ class SimulationEngine:
         ):
             raise ValueError("combined transition delay must be finite")
 
+        if max_pending_wait_s is not None and (
+            not math.isfinite(max_pending_wait_s)
+            or max_pending_wait_s <= 0
+        ):
+            raise ValueError(
+                "max_pending_wait_s must be finite and positive"
+            )
+
+        self._max_pending_wait_s = max_pending_wait_s
+        self._processed_pending_deadlines: set[tuple[str, float]] = set()
         self._restart_delay_s = restart_delay_s
         self._migration_delay_s = migration_delay_s
         self._state = initial_state
@@ -100,17 +112,7 @@ class SimulationEngine:
 
     @property
     def has_pending_work(self) -> bool:
-        return (
-            bool(self._event_queue)
-            or next_completion_timestamp(self._state)
-            is not None
-            or any(
-                job_state.status == "running"
-                and job_state.transition_end_time_s is not None
-                and job_state.transition_end_time_s > self.now_s
-                for job_state in self._state.job_states
-            )
-        )
+        return self.next_boundary_timestamp_s is not None
 
     @property
     def pending_events(self) -> tuple[SimulationEvent, ...]:
@@ -139,10 +141,39 @@ class SimulationEngine:
             and job_state.transition_end_time_s > self.now_s
         )
 
+        candidates.extend(
+            max(self.now_s, deadline_s)
+            for _, _, deadline_s in self._pending_wait_deadlines()
+        )
+
         if not candidates:
             return None
 
         return min(candidates)
+
+    def _pending_wait_deadlines(
+        self,
+    ) -> tuple[tuple[str, float, float], ...]:
+        if self._max_pending_wait_s is None or self._policy is None:
+            return ()
+
+        scheduling_round = self._state.to_scheduling_round()
+        deadlines: list[tuple[str, float, float]] = []
+        for job_state in scheduling_round.job_states:
+            if job_state.status != "pending":
+                continue
+            since_s = pending_since_s(
+                scheduling_round, job_state.job_id
+            )
+            token = (job_state.job_id, since_s)
+            if token in self._processed_pending_deadlines:
+                continue
+            deadline_s = since_s + self._max_pending_wait_s
+            if not math.isfinite(deadline_s):
+                raise ValueError("pending wait deadline must be finite")
+            deadlines.append((job_state.job_id, since_s, deadline_s))
+
+        return tuple(deadlines)
 
     def schedule_event(self, event: SimulationEvent) -> None:
         if event.timestamp_s < self._clock.now_s:
@@ -163,6 +194,12 @@ class SimulationEngine:
                 "or completion boundaries"
             )
 
+        due_pending_deadlines = {
+            (job_id, since_s)
+            for job_id, since_s, deadline_s
+            in self._pending_wait_deadlines()
+            if deadline_s <= next_timestamp_s
+        }
         ordered_events = self._event_queue.snapshot()
         ready_events = tuple(
             event
@@ -236,6 +273,9 @@ class SimulationEngine:
         self._state = candidate_state
         self._last_decision = candidate_decision
         self._history.append(boundary_record)
+        self._processed_pending_deadlines.update(
+            due_pending_deadlines
+        )
         return ready_events
 
     def process_next_event_batch(

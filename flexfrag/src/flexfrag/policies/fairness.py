@@ -6,11 +6,11 @@ from collections.abc import Sequence
 from flexfrag.contracts import SchedulingDecision, SchedulingRound
 
 
-def pending_wait_s(
+def pending_since_s(
     scheduling_round: SchedulingRound,
     job_id: str,
 ) -> float:
-    """Return time spent in the job's current pending interval."""
+    """Return when the job entered its current pending interval."""
     states = {
         state.job_id: state
         for state in scheduling_round.job_states
@@ -29,7 +29,18 @@ def pending_wait_s(
             else job.submission_time_s
         ),
     )
-    return scheduling_round.timestamp_s - since_s
+    return since_s
+
+
+def pending_wait_s(
+    scheduling_round: SchedulingRound,
+    job_id: str,
+) -> float:
+    """Return time spent in the job's current pending interval."""
+    return (
+        scheduling_round.timestamp_s
+        - pending_since_s(scheduling_round, job_id)
+    )
 
 
 def retain_fair_decisions(

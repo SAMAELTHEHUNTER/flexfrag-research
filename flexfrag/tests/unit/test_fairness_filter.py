@@ -133,3 +133,59 @@ def test_pending_wait_restarts_after_preemption() -> None:
     )
 
     assert pending_wait_s(scheduling_round, "waiting") == 3.0
+
+
+def test_engine_processes_pending_wait_deadline_once() -> None:
+    from flexfrag.policies import NoOpPolicy
+    from flexfrag.simulator import SimulationEngine, SimulationState
+
+    scheduling_round = make_round(0.0)
+    state = SimulationState(
+        timestamp_s=scheduling_round.timestamp_s,
+        cluster=scheduling_round.cluster,
+        jobs=scheduling_round.jobs,
+        job_states=scheduling_round.job_states,
+        active_allocations=scheduling_round.active_allocations,
+    )
+    engine = SimulationEngine(
+        state,
+        policy=NoOpPolicy(),
+        max_pending_wait_s=10.0,
+    )
+
+    assert engine.next_boundary_timestamp_s == 10.0
+    assert engine.has_pending_work
+    assert engine.process_next_boundary() == ()
+
+    assert engine.now_s == 10.0
+    assert len(engine.history) == 1
+    assert engine.history[0].processed_event_ids == ()
+    assert engine.history[0].decision is not None
+    assert engine.state.job_state_by_id("waiting").status == "pending"
+    assert engine.next_boundary_timestamp_s == 100.0
+
+
+def test_engine_handles_already_overdue_pending_job_once() -> None:
+    from flexfrag.policies import NoOpPolicy
+    from flexfrag.simulator import SimulationEngine, SimulationState
+
+    scheduling_round = make_round(12.0)
+    state = SimulationState(
+        timestamp_s=scheduling_round.timestamp_s,
+        cluster=scheduling_round.cluster,
+        jobs=scheduling_round.jobs,
+        job_states=scheduling_round.job_states,
+        active_allocations=scheduling_round.active_allocations,
+    )
+    engine = SimulationEngine(
+        state,
+        policy=NoOpPolicy(),
+        max_pending_wait_s=10.0,
+    )
+
+    assert engine.next_boundary_timestamp_s == 12.0
+    engine.process_next_boundary()
+
+    assert engine.now_s == 12.0
+    assert len(engine.history) == 1
+    assert engine.next_boundary_timestamp_s == 112.0
