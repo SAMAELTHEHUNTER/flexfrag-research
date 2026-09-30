@@ -42,3 +42,24 @@ FlexFrag uses Python 3.10 in a pinned Docker environment.
 ```bash
 docker build --pull=false -t flexfrag/core:0.1.0 .
 docker run --rm flexfrag/core:0.1.0 pytest
+
+## Run a small comparison
+
+The `tiny-gpu` scenario runs the exhaustive reference policy and the NoOp
+sanity baseline over the same 20-second horizon. From the repository root:
+
+```bash
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -v "$PWD:/workspace/flexfrag-research" \
+  -w /workspace/flexfrag-research/flexfrag \
+  flexfrag/core:0.1.0 \
+  bash -lc 'PYTHONPATH=src python -m flexfrag.cli.experiment \
+    examples/tiny-gpu.yaml \
+    --output-dir /workspace/flexfrag-research/results/tiny-gpu'
+```
+
+Each JSON file contains the validated scenario inputs, final simulation state,
+boundary history, time-weighted resource and estimated-goodput metrics,
+completed-job times, and initial and final fragmentation metrics. The NoOp
+policy is a sanity baseline; it intentionally does not schedule pending jobs.

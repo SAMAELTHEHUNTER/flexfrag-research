@@ -295,3 +295,45 @@ def test_fixed_horizon_compares_reference_and_noop_policy() -> None:
         reference.model_dump_json()
     )
     assert restored == reference
+
+
+def test_scenario_runs_same_submission_with_two_policies() -> None:
+    from flexfrag.experiments import (
+        ExperimentScenario,
+        run_scenario,
+    )
+    from flexfrag.simulator import JobSubmissionEvent
+
+    pending, _ = make_state_and_allocation()
+    values = pending.jobs[0].model_dump()
+    values["total_steps"] = 10
+    job = JobSpec.model_validate(values)
+
+    scenario = ExperimentScenario(
+        scenario_id="tiny-gpu",
+        initial_state=SimulationState(cluster=pending.cluster),
+        submissions=(
+            JobSubmissionEvent(
+                event_id="submit-job-1",
+                timestamp_s=0.0,
+                sequence=0,
+                job=job,
+            ),
+        ),
+        demands=future_demand(),
+        horizon_s=20.0,
+        objective_parameters=parameters(),
+    )
+    restored = ExperimentScenario.model_validate_json(
+        scenario.model_dump_json()
+    )
+    assert restored == scenario
+
+    reference = run_scenario(scenario, "reference")
+    noop = run_scenario(scenario, "noop")
+
+    assert reference.time_weighted_metrics.duration_s == 20.0
+    assert noop.time_weighted_metrics.duration_s == 20.0
+    assert reference.job_completions.mean_jct_s == 10.0
+    assert noop.job_completions.completed_job_count == 0
+    assert reference.history[0].submitted_job_ids == ("job-1",)

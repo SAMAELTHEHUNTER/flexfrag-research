@@ -1,0 +1,57 @@
+scenario_id: tiny-gpu
+initial_state:
+  cluster:
+    cluster_id: tiny-cluster
+    nodes:
+      - node_id: node-1
+        cpu_millicores: 2000
+        memory_mib: 4096
+        gpus:
+          - device_id: gpu-1
+            gpu_type: a100
+            memory_mib: 40960
+
+submissions:
+  - event_id: submit-job-1
+    timestamp_s: 0.0
+    sequence: 0
+    job:
+      job_id: job-1
+      application: training
+      submission_time_s: 0.0
+      total_steps: 10
+      configurations:
+        - configuration_id: three-quarters
+          gpu_type: a100
+          replicas: 1
+          gpu_milli_per_replica: 750
+          cpu_millicores_per_replica: 1000
+          memory_mib_per_replica: 1024
+          global_batch_size: 32
+          local_batch_size: 32
+          predicted_throughput_steps_per_second: 1.0
+          predicted_goodput_samples_per_second: 32.0
+
+demands:
+  - demand_id: future-half-gpu
+    weight: 1.0
+    configurations:
+      - configuration_id: half
+        gpu_type: a100
+        replicas: 1
+        gpu_milli_per_replica: 500
+        cpu_millicores_per_replica: 1000
+        memory_mib_per_replica: 1024
+        global_batch_size: 32
+        local_batch_size: 32
+        predicted_throughput_steps_per_second: 1.0
+        predicted_goodput_samples_per_second: 32.0
+
+horizon_s: 20.0
+objective_parameters:
+  horizon_s: 10.0
+  goodput_reference_samples_per_second: 32.0
+  fragmentation_reference_gpu_milli: 250.0
+  transition_reference_s: 10.0
+  fragmentation_weight: 0.5
+  transition_weight: 0.25

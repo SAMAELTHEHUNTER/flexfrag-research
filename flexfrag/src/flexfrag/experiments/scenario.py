@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import Field, model_validator
+
+from flexfrag.contracts import ContractModel
+from flexfrag.experiments.runner import ExperimentResult, run_experiment
+from flexfrag.metrics import FragmentationDemand
+from flexfrag.policies import NoOpPolicy, ReferencePolicy, SchedulingPolicy
+from flexfrag.policies.objective import ObjectiveParameters
+from flexfrag.simulator import JobSubmissionEvent, SimulationState
+
+
+class ExperimentScenario(ContractModel):
+    """Validated inputs shared by policies in one comparison."""
+
+    scenario_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+    initial_state: SimulationState
+    submissions: tuple[JobSubmissionEvent, ...] = ()
+    demands: Annotated[
+        tuple[FragmentationDemand, ...],
+        Field(min_length=1),
+    ]
+    horizon_s: float = Field(gt=0, allow_inf_nan=False)
+    objective_parameters: ObjectiveParameters
+    max_pending_wait_s: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+    )
+    restart_cost_s: float = Field(
+        default=0.0,
+        ge=0,
+        allow_inf_nan=False,
+    )
+    migration_cost_s: float = Field(
+        default=0.0,
+        ge=0,
+        allow_inf_nan=False,
+    )
+    max_boundaries: int = Field(default=10_000, ge=2)
+
+    @model_validator(mode="after")
+    def validate_timeline(self) -> ExperimentScenario:
+        if self.horizon_s <= self.initial_state.timestamp_s:
+            raise ValueError("horizon must be later than initial time")
+        if any(
+            event.timestamp_s < self.initial_state.timestamp_s
+            or event.timestamp_s > self.horizon_s
+            for event in self.submissions
+        ):
+            raise ValueError("submissions must fall within the horizon")
+        return self
+
+
+def run_scenario(
+    scenario: ExperimentScenario,
+    policy_name: Literal["reference", "noop"],
+) -> ExperimentResult:
+    """Run one policy against the scenario's common workload."""
+
+    if policy_name == "reference":
+        policy: SchedulingPolicy = ReferencePolicy(
+            scenario.demands,
+            scenario.objective_parameters,
+            max_pending_wait_s=scenario.max_pending_wait_s,
+            restart_cost_s=scenario.restart_cost_s,
+            migration_cost_s=scenario.migration_cost_s,
+        )
+    elif policy_name == "noop":
+        policy = NoOpPolicy()
+    else:
+        raise ValueError(f"unknown experiment policy: {policy_name}")
+
+    return run_experiment(
+        scenario.initial_state,
+        scenario.submissions,
+        policy,
+        scenario.demands,
+        horizon_s=scenario.horizon_s,
+        max_boundaries=scenario.max_boundaries,
+    )
