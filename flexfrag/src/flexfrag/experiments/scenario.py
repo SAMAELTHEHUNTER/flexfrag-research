@@ -7,7 +7,12 @@ from pydantic import Field, model_validator
 from flexfrag.contracts import ContractModel
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
 from flexfrag.metrics import FragmentationDemand
-from flexfrag.policies import NoOpPolicy, ReferencePolicy, SchedulingPolicy
+from flexfrag.policies import (
+    FIFOPolicy,
+    NoOpPolicy,
+    ReferencePolicy,
+    SchedulingPolicy,
+)
 from flexfrag.policies.objective import ObjectiveParameters
 from flexfrag.simulator import JobSubmissionEvent, SimulationState
 
@@ -56,7 +61,7 @@ class ExperimentScenario(ContractModel):
 
 def run_scenario(
     scenario: ExperimentScenario,
-    policy_name: Literal["reference", "noop"],
+    policy_name: Literal["reference", "fifo", "noop"],
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
 
@@ -65,6 +70,11 @@ def run_scenario(
             scenario.demands,
             scenario.objective_parameters,
             max_pending_wait_s=scenario.max_pending_wait_s,
+            restart_cost_s=scenario.restart_cost_s,
+            migration_cost_s=scenario.migration_cost_s,
+        )
+    elif policy_name == "fifo":
+        policy = FIFOPolicy(
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
         )

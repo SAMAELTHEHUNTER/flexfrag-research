@@ -1,10 +1,12 @@
 """Scheduling policy interfaces and implementations."""
 
 from flexfrag.policies.base import SchedulingPolicy
+from flexfrag.policies.fifo import FIFOPolicy
 from flexfrag.policies.noop import NoOpPolicy
 from flexfrag.policies.reference import ReferencePolicy
 
 __all__ = [
+    "FIFOPolicy",
     "NoOpPolicy",
     "ReferencePolicy",
     "SchedulingPolicy",

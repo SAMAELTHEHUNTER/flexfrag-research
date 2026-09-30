@@ -394,3 +394,34 @@ def test_experiment_runner_inherits_reference_wait_threshold() -> None:
             horizon_s=12.0,
             max_pending_wait_s=5.0,
         )
+
+
+def test_fifo_preserves_running_allocation() -> None:
+    from flexfrag.policies import FIFOPolicy
+
+    scheduling_round = make_round(10.0)
+    decision = FIFOPolicy().schedule(scheduling_round)
+
+    assert decision.allocations == scheduling_round.active_allocations
+    assert decision.pending_job_ids == ("waiting",)
+    assert decision.preempt_job_ids == ()
+
+
+def test_fifo_admits_oldest_pending_job_first() -> None:
+    from flexfrag.policies import FIFOPolicy
+
+    values = make_round(5.0).model_dump()
+    values["active_allocations"] = ()
+    for job in values["jobs"]:
+        if job["job_id"] == "running":
+            job["submission_time_s"] = 4.0
+    for state in values["job_states"]:
+        state["status"] = "pending"
+    scheduling_round = SchedulingRound.model_validate(values)
+
+    decision = FIFOPolicy().schedule(scheduling_round)
+
+    assert len(decision.allocations) == 1
+    assert decision.allocations[0].job_id == "waiting"
+    assert decision.pending_job_ids == ("running",)
+    assert decision.preempt_job_ids == ()
