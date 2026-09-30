@@ -53,6 +53,7 @@ def make_job(
     gpu_type: str | None = "a100",
     replicas: int = 1,
     gpu_milli: int = 500,
+    gpu_memory_mib: int = 0,
     cpu_millicores: int = 2000,
     memory_mib: int = 4096,
 ) -> JobSpec:
@@ -69,6 +70,7 @@ def make_job(
                 gpu_type=gpu_type,
                 replicas=replicas,
                 gpu_milli_per_replica=gpu_milli,
+                gpu_memory_mib_per_replica=gpu_memory_mib,
                 cpu_millicores_per_replica=cpu_millicores,
                 memory_mib_per_replica=memory_mib,
                 global_batch_size=128 * replicas,
@@ -133,6 +135,37 @@ def test_valid_allocation_passes_validation() -> None:
         make_job(),
         make_cluster(),
     )
+
+
+def test_single_allocation_cannot_exceed_device_gpu_memory() -> None:
+    with pytest.raises(AllocationValidationError, match="GPU memory capacity"):
+        validate_allocation(
+            make_allocation(),
+            make_job(gpu_memory_mib=40961),
+            make_cluster(),
+        )
+
+
+def test_shared_gpu_memory_is_checked_across_allocations() -> None:
+    first = make_job("job-1", gpu_memory_mib=25000)
+    second = make_job("job-2", gpu_memory_mib=25000)
+    first_allocation = make_allocation("job-1")
+    second_allocation = make_allocation(
+        "job-2", allocation_id="allocation-2"
+    )
+    cluster = make_cluster()
+
+    validate_allocation(first_allocation, first, cluster)
+    validate_allocation(second_allocation, second, cluster)
+    with pytest.raises(
+        AllocationValidationError,
+        match="combined GPU memory capacity",
+    ):
+        validate_active_allocations(
+            (first_allocation, second_allocation),
+            {"job-1": first, "job-2": second},
+            cluster,
+        )
 
 
 def test_allocation_rejects_job_mismatch() -> None:

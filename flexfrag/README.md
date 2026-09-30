@@ -97,3 +97,13 @@ observation count and sources in each resulting configuration. It does not
 interpolate unmeasured GPU shares or CPU and memory settings, estimate
 uncertainty from these samples, or verify that a source was measured on
 physical hardware. Keep measurement sources separate from evaluation traces.
+
+### GPU memory capacity
+
+`gpu_memory_mib_per_replica` is an optional configuration request. When it
+is supplied, placement validation and feasibility searches reserve that
+amount on each selected GPU device, including across jobs sharing a device.
+The default of zero preserves older scenarios whose GPU memory demand is
+unknown; it must not be interpreted as a measured zero-memory requirement.
+This capacity check does not model MIG partition geometry or runtime memory
+peaks.

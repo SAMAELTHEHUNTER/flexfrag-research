@@ -51,6 +51,7 @@ def validate_allocation(
     cpu_by_node: defaultdict[str, int] = defaultdict(int)
     memory_by_node: defaultdict[str, int] = defaultdict(int)
     gpu_by_device: defaultdict[tuple[str, str], int] = defaultdict(int)
+    gpu_memory_by_device: defaultdict[tuple[str, str], int] = defaultdict(int)
 
     for placement in allocation.placements:
         try:
@@ -105,6 +106,9 @@ def validate_allocation(
 
             device_key = (node.node_id, gpu.device_id)
             gpu_by_device[device_key] += placement.gpu_milli
+            gpu_memory_by_device[device_key] += (
+                configuration.gpu_memory_mib_per_replica
+            )
 
     for node_id, reserved_cpu in cpu_by_node.items():
         node = cluster.node_by_id(node_id)
@@ -133,6 +137,11 @@ def validate_allocation(
                 f"GPU capacity exceeded on device {device_id!r} "
                 f"of node {node_id!r}"
             )
+        if gpu_memory_by_device[(node_id, device_id)] > gpu.memory_mib:
+            raise AllocationValidationError(
+                f"GPU memory capacity exceeded on device {device_id!r} "
+                f"of node {node_id!r}"
+            )
 
 
 def validate_active_allocations(
@@ -147,6 +156,7 @@ def validate_active_allocations(
     cpu_by_node: defaultdict[str, int] = defaultdict(int)
     memory_by_node: defaultdict[str, int] = defaultdict(int)
     gpu_by_device: defaultdict[tuple[str, str], int] = defaultdict(int)
+    gpu_memory_by_device: defaultdict[tuple[str, str], int] = defaultdict(int)
 
     for allocation in allocations:
         if allocation.allocation_id in allocation_ids:
@@ -168,6 +178,7 @@ def validate_active_allocations(
             )
 
         validate_allocation(allocation, job, cluster)
+        configuration = job.configuration_by_id(allocation.configuration_id)
 
         for placement in allocation.placements:
             cpu_by_node[placement.node_id] += placement.cpu_millicores
@@ -179,6 +190,9 @@ def validate_active_allocations(
                     placement.gpu_device_id,
                 )
                 gpu_by_device[device_key] += placement.gpu_milli
+                gpu_memory_by_device[device_key] += (
+                    configuration.gpu_memory_mib_per_replica
+                )
 
     for node_id, reserved_cpu in cpu_by_node.items():
         node = cluster.node_by_id(node_id)
@@ -205,5 +219,10 @@ def validate_active_allocations(
         if reserved_gpu > gpu.capacity_milli:
             raise AllocationValidationError(
                 f"combined GPU capacity exceeded on device "
+                f"{device_id!r} of node {node_id!r}"
+            )
+        if gpu_memory_by_device[(node_id, device_id)] > gpu.memory_mib:
+            raise AllocationValidationError(
+                "combined GPU memory capacity exceeded on device "
                 f"{device_id!r} of node {node_id!r}"
             )

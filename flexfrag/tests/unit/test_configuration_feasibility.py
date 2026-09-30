@@ -16,6 +16,7 @@ def configuration(
     *,
     replicas: int = 1,
     gpu_milli: int = 1000,
+    gpu_memory_mib: int = 0,
     gpu_type: str | None = "a100",
     cpu: int = 1000,
 ) -> JobConfiguration:
@@ -24,6 +25,7 @@ def configuration(
         gpu_type=gpu_type,
         replicas=replicas,
         gpu_milli_per_replica=gpu_milli,
+        gpu_memory_mib_per_replica=gpu_memory_mib,
         cpu_millicores_per_replica=cpu,
         memory_mib_per_replica=1024,
         global_batch_size=32,
@@ -151,6 +153,74 @@ def test_existing_reservation_affects_device_participation() -> None:
     assert can_place_configuration(
         state, request, required_gpu=("node-2", "gpu-2")
     )
+
+
+def test_free_gpu_share_without_memory_cannot_fit_request() -> None:
+    from flexfrag.policies.placements import enumerate_feasible_placements
+
+    values = cluster().model_dump()
+    values["nodes"][0]["gpus"][0]["memory_mib"] = 16000
+    constrained_cluster = ClusterSpec.model_validate(values)
+    running_config = configuration(
+        gpu_milli=750, gpu_memory_mib=9000
+    )
+    requested_config = configuration(
+        gpu_milli=250, gpu_memory_mib=9000
+    )
+    running = JobSpec(
+        job_id="running",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        configurations=(running_config,),
+    )
+    pending = JobSpec(
+        job_id="pending",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        configurations=(requested_config,),
+    )
+    state = SimulationState(
+        cluster=constrained_cluster,
+        jobs=(running, pending),
+        job_states=(
+            JobRuntimeState(job_id="running", status="running"),
+            JobRuntimeState(job_id="pending", status="pending"),
+        ),
+        active_allocations=(
+            Allocation(
+                allocation_id="running-allocation",
+                job_id="running",
+                configuration_id="config-1",
+                timestamp_s=0.0,
+                placements=(
+                    ReplicaPlacement(
+                        replica_index=0,
+                        node_id="node-1",
+                        gpu_device_id="gpu-1",
+                        cpu_millicores=1000,
+                        memory_mib=1024,
+                        gpu_milli=750,
+                    ),
+                ),
+                expected_throughput_steps_per_second=1.0,
+                expected_goodput_samples_per_second=32.0,
+            ),
+        ),
+    )
+
+    assert not can_place_configuration(
+        state, requested_config, required_gpu=("node-1", "gpu-1")
+    )
+    assert can_place_configuration(
+        state, requested_config, required_gpu=("node-2", "gpu-2")
+    )
+    placements = enumerate_feasible_placements(
+        state.to_scheduling_round(), "pending", "config-1"
+    )
+    assert len(placements) == 1
+    assert placements[0][0].node_id == "node-2"
 
 
 def test_weighted_fragmentation_and_configuration_alternatives() -> None:

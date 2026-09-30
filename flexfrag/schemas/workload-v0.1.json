@@ -43,6 +43,12 @@
           "title": "Gpu Milli Per Replica",
           "type": "integer"
         },
+        "gpu_memory_mib_per_replica": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Gpu Memory Mib Per Replica",
+          "type": "integer"
+        },
         "cpu_millicores_per_replica": {
           "minimum": 0,
           "title": "Cpu Millicores Per Replica",

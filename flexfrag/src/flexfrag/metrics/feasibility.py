@@ -32,6 +32,11 @@ def can_place_configuration(
         for node_index, node in enumerate(nodes)
         for gpu_index, gpu in enumerate(node.gpus)
     }
+    free_gpu_memory: dict[tuple[int, int], int] = {
+        (node_index, gpu_index): gpu.memory_mib
+        for node_index, node in enumerate(nodes)
+        for gpu_index, gpu in enumerate(node.gpus)
+    }
     node_indices = {
         node.node_id: index for index, node in enumerate(nodes)
     }
@@ -42,6 +47,9 @@ def can_place_configuration(
     }
 
     for allocation in state.active_allocations:
+        running_configuration = state.job_by_id(
+            allocation.job_id
+        ).configuration_by_id(allocation.configuration_id)
         for placement in allocation.placements:
             node_index = node_indices[placement.node_id]
             free_cpu[node_index] -= placement.cpu_millicores
@@ -51,6 +59,9 @@ def can_place_configuration(
                     (placement.node_id, placement.gpu_device_id)
                 ]
                 free_gpu[(node_index, gpu_index)] -= placement.gpu_milli
+                free_gpu_memory[(node_index, gpu_index)] -= (
+                    running_configuration.gpu_memory_mib_per_replica
+                )
 
     options: list[tuple[int, int | None]] = []
     for node_index, node in enumerate(nodes):
@@ -74,6 +85,7 @@ def can_place_configuration(
     cpu_request = configuration.cpu_millicores_per_replica
     memory_request = configuration.memory_mib_per_replica
     gpu_request = configuration.gpu_milli_per_replica
+    gpu_memory_request = configuration.gpu_memory_mib_per_replica
 
     def search(
         placed: int,
@@ -96,11 +108,18 @@ def can_place_configuration(
                 and free_gpu[(node_index, gpu_index)] < gpu_request
             ):
                 continue
+            if (
+                gpu_index is not None
+                and free_gpu_memory[(node_index, gpu_index)]
+                < gpu_memory_request
+            ):
+                continue
 
             free_cpu[node_index] -= cpu_request
             free_memory[node_index] -= memory_request
             if gpu_index is not None:
                 free_gpu[(node_index, gpu_index)] -= gpu_request
+                free_gpu_memory[(node_index, gpu_index)] -= gpu_memory_request
 
             uses_required_gpu = (
                 gpu_index is not None
@@ -119,6 +138,7 @@ def can_place_configuration(
             free_memory[node_index] += memory_request
             if gpu_index is not None:
                 free_gpu[(node_index, gpu_index)] += gpu_request
+                free_gpu_memory[(node_index, gpu_index)] += gpu_memory_request
 
             if found:
                 return True

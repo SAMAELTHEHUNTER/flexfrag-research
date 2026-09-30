@@ -89,6 +89,15 @@ def test_cpu_only_configuration_is_valid() -> None:
     assert configuration.total_gpu_milli == 0
 
 
+def test_cpu_only_configuration_rejects_gpu_memory_request() -> None:
+    values = make_configuration(
+        "cpu-only", gpu_type=None, gpu_milli_per_replica=0
+    ).model_dump()
+    values["gpu_memory_mib_per_replica"] = 1024
+    with pytest.raises(ValidationError, match="cannot request GPU memory"):
+        JobConfiguration.model_validate(values)
+
+
 def test_zero_gpu_request_rejects_gpu_type() -> None:
     with pytest.raises(ValidationError, match="CPU-only"):
         make_configuration(

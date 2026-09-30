@@ -18,6 +18,7 @@ class JobConfiguration(ContractModel):
     gpu_type: Identifier | None = None
     replicas: int = Field(ge=1)
     gpu_milli_per_replica: int = Field(default=1000, ge=0, le=1000)
+    gpu_memory_mib_per_replica: int = Field(default=0, ge=0)
     cpu_millicores_per_replica: int = Field(ge=0)
     memory_mib_per_replica: int = Field(ge=0)
     global_batch_size: int = Field(gt=0)
@@ -32,6 +33,8 @@ class JobConfiguration(ContractModel):
 
     @model_validator(mode="after")
     def validate_gpu_request(self) -> JobConfiguration:
+        if self.gpu_milli_per_replica == 0 and self.gpu_memory_mib_per_replica:
+            raise ValueError("CPU-only configuration cannot request GPU memory")
         if self.gpu_milli_per_replica == 0 and self.gpu_type is not None:
             raise ValueError(
                 "CPU-only configuration cannot specify a GPU type"
