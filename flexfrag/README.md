@@ -68,3 +68,32 @@ completed-job times, and initial and final fragmentation metrics. The NoOp
 policy is a sanity baseline; it intentionally does not schedule pending jobs.
 These examples use supplied performance estimates, not measured GPU profiles,
 and do not establish a research performance improvement.
+
+### Supplying exact configuration observations
+
+An experiment scenario can include `profiles` at its top level. Each entry
+names a submitted job, one of that job's configurations, a source run or
+dataset, and rates observed for that exact configuration:
+
+```yaml
+profiles:
+  - observation_id: run-1
+    source: measured-gpu-run
+    job_id: job-1
+    configuration_id: three-quarters
+    throughput_steps_per_second: 2.0
+    goodput_samples_per_second: 64.0
+  - observation_id: run-2
+    source: measured-gpu-run
+    job_id: job-1
+    configuration_id: three-quarters
+    throughput_steps_per_second: 4.0
+    goodput_samples_per_second: 128.0
+```
+
+For a profiled submitted job, every configuration needs an observation.
+FlexFrag uses the arithmetic mean of the supplied rates and records the
+observation count and sources in each resulting configuration. It does not
+interpolate unmeasured GPU shares or CPU and memory settings, estimate
+uncertainty from these samples, or verify that a source was measured on
+physical hardware. Keep measurement sources separate from evaluation traces.

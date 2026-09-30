@@ -5,6 +5,10 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from flexfrag.contracts import ContractModel
+from flexfrag.experiments.profiles import (
+    ConfigurationObservation,
+    calibrate_submitted_job,
+)
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
 from flexfrag.metrics import FragmentationDemand
 from flexfrag.policies import (
@@ -23,6 +27,7 @@ class ExperimentScenario(ContractModel):
     scenario_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
     initial_state: SimulationState
     submissions: tuple[JobSubmissionEvent, ...] = ()
+    profiles: tuple[ConfigurationObservation, ...] = ()
     demands: Annotated[
         tuple[FragmentationDemand, ...],
         Field(min_length=1),
@@ -56,6 +61,23 @@ class ExperimentScenario(ContractModel):
             for event in self.submissions
         ):
             raise ValueError("submissions must fall within the horizon")
+        submission_jobs = {
+            event.job.job_id: event.job for event in self.submissions
+        }
+        if len(submission_jobs) != len(self.submissions):
+            raise ValueError("submission job IDs must be unique")
+        observation_ids = [item.observation_id for item in self.profiles]
+        if len(observation_ids) != len(set(observation_ids)):
+            raise ValueError("profile observation IDs must be unique")
+        by_job: dict[str, list[ConfigurationObservation]] = {}
+        for observation in self.profiles:
+            if observation.job_id not in submission_jobs:
+                raise ValueError(
+                    "profile observations must reference submitted jobs"
+                )
+            by_job.setdefault(observation.job_id, []).append(observation)
+        for job_id, observations in by_job.items():
+            calibrate_submitted_job(submission_jobs[job_id], observations)
         return self
 
 
@@ -83,9 +105,24 @@ def run_scenario(
     else:
         raise ValueError(f"unknown experiment policy: {policy_name}")
 
+    profiles_by_job: dict[str, list[ConfigurationObservation]] = {}
+    for observation in scenario.profiles:
+        profiles_by_job.setdefault(observation.job_id, []).append(observation)
+    submissions = tuple(
+        JobSubmissionEvent.model_validate(
+            {
+                **event.model_dump(),
+                "job": calibrate_submitted_job(
+                    event.job, profiles_by_job.get(event.job.job_id, ())
+                ),
+            }
+        )
+        for event in scenario.submissions
+    )
+
     return run_experiment(
         scenario.initial_state,
-        scenario.submissions,
+        submissions,
         policy,
         scenario.demands,
         horizon_s=scenario.horizon_s,
