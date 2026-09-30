@@ -218,3 +218,30 @@ def test_existing_transition_reduces_goodput_without_new_cost() -> None:
     assert score.delta_unusable_gpu_milli == 0.0
     assert score.new_transition_delay_s == 0.0
     assert score.value == 0.5
+
+
+def test_reference_policy_prefers_less_fragmented_configuration() -> None:
+    from flexfrag.policies import ReferencePolicy
+
+    original, _ = make_state_and_allocation()
+    half_values = original.jobs[0].configurations[0].model_dump()
+    half_values["configuration_id"] = "half"
+    half_values["gpu_milli_per_replica"] = 500
+
+    job_values = original.jobs[0].model_dump()
+    job_values["configurations"] += (half_values,)
+    job = JobSpec.model_validate(job_values)
+
+    state = SimulationState(
+        cluster=original.cluster,
+        jobs=(job,),
+        job_states=original.job_states,
+    )
+    policy = ReferencePolicy(future_demand(), parameters())
+
+    decision = policy.schedule(state.to_scheduling_round())
+
+    assert len(decision.allocations) == 1
+    assert decision.allocations[0].configuration_id == "half"
+    assert decision.objective_components["delta_unusable_gpu_milli"] == 0.0
+    assert decision.objective_components["value"] == 1.0
