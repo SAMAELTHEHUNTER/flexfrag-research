@@ -29,7 +29,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(
         "--policy",
-        choices=("reference", "bounded", "milp", "fifo", "noop", "both", "all"),
+        choices=(
+            "reference", "bounded", "milp", "fifo", "best_fit", "noop",
+            "both", "all",
+        ),
         default="all",
     )
     args = parser.parse_args(argv)
@@ -38,7 +41,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     def write_result(
-        policy_name: Literal["reference", "bounded", "milp", "fifo", "noop"],
+        policy_name: Literal[
+            "reference", "bounded", "milp", "fifo", "best_fit", "noop"
+        ],
     ) -> None:
         result = run_scenario(scenario, policy_name)
         destination = (
@@ -63,6 +68,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         write_result("milp")
     if args.policy in ("fifo", "all"):
         write_result("fifo")
+    if args.policy in ("best_fit", "all"):
+        write_result("best_fit")
     if args.policy in ("noop", "both", "all"):
         write_result("noop")
     return 0

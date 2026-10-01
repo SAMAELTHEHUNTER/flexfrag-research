@@ -48,8 +48,8 @@ docker run --rm flexfrag/core:0.1.0 pytest
 
 The `tiny-gpu` scenario checks the fixed-horizon experiment pipeline. The
 `heterogeneous-two-jobs` scenario compares the exhaustive reference policy,
-FIFO with backfilling, and the NoOp sanity baseline on the same two submitted
-jobs. From the repository root:
+FIFO with backfilling, a defined Best-Fit packing heuristic, and the NoOp
+sanity baseline on the same two submitted jobs. From the repository root:
 
 ```bash
 docker run --rm \
@@ -68,6 +68,13 @@ completed-job times, and initial and final fragmentation metrics. The NoOp
 policy is a sanity baseline; it intentionally does not schedule pending jobs.
 These examples use supplied performance estimates, not measured GPU profiles,
 and do not establish a research performance improvement.
+
+`--policy best_fit` keeps running placements, admits pending jobs in submission
+order with backfilling, then prefers decisions with less free GPU capacity on
+the devices used by newly admitted jobs. Remaining node CPU and memory break
+ties. It enumerates feasible decisions and is intended only for small
+scenarios. This defined heuristic needs comparison against the particular
+published Best-Fit baseline chosen for the physical evaluation.
 
 ### Supplying exact configuration observations
 

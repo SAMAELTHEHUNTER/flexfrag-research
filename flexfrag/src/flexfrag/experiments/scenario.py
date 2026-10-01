@@ -12,6 +12,7 @@ from flexfrag.experiments.profiles import (
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
 from flexfrag.metrics import FragmentationDemand
 from flexfrag.policies import (
+    BestFitPolicy,
     BoundedCandidatePolicy,
     FIFOPolicy,
     NoOpPolicy,
@@ -99,7 +100,9 @@ class ExperimentScenario(ContractModel):
 
 def run_scenario(
     scenario: ExperimentScenario,
-    policy_name: Literal["reference", "bounded", "milp", "fifo", "noop"],
+    policy_name: Literal[
+        "reference", "bounded", "milp", "fifo", "best_fit", "noop"
+    ],
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
 
@@ -141,6 +144,11 @@ def run_scenario(
             max_simultaneous_migrations=(
                 scenario.milp_max_simultaneous_migrations
             ),
+        )
+    elif policy_name == "best_fit":
+        policy = BestFitPolicy(
+            restart_cost_s=scenario.restart_cost_s,
+            migration_cost_s=scenario.migration_cost_s,
         )
     elif policy_name == "fifo":
         policy = FIFOPolicy(
