@@ -185,6 +185,17 @@ for comparable reported metrics; a policy's objective can change with its
 online sample. This is an opt-in causal estimate, not a calibrated predictor
 of future arrivals.
 
+For a small state, `compare_pareto_pruning(state, demands, parameters)`
+enumerates and scores decisions with all configurations and with the
+bounded scheduler's like-configuration Pareto rule. It reports both search
+sizes and the loss in the complete objective. This is a diagnostic for
+pruning accuracy, not a guarantee that the bounded scheduler finds either
+optimum. A configuration using more GPU can have slightly lower goodput but
+leave a less harmful free GPU share for the future demand; the supplied
+synthetic test shows that ordinary resource/goodput dominance can remove
+the full-objective winner. Use `max_decisions` on small states and evaluate
+pruning on held-out real workloads before relying on it for performance.
+
 ### GPU memory capacity
 
 `gpu_memory_mib_per_replica` is an optional configuration request. When it

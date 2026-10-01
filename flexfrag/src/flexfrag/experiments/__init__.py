@@ -15,6 +15,7 @@ from flexfrag.experiments.optimality import (
     compare_bounded_to_oracle,
 )
 from flexfrag.experiments.profiles import ConfigurationObservation
+from flexfrag.experiments.pruning import PruningComparison, compare_pareto_pruning
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
 from flexfrag.experiments.scenario import ExperimentScenario, run_scenario
 from flexfrag.experiments.sensitivity import (
@@ -32,9 +33,11 @@ __all__ = [
     "FragmentationValidationSummary",
     "GPUPairObservation",
     "GPUPairRateEstimate",
+    "PruningComparison",
     "SensitivityPoint",
     "SensitivityResult",
     "compare_bounded_to_oracle",
+    "compare_pareto_pruning",
     "run_experiment",
     "run_scenario",
     "run_weight_sweep",
