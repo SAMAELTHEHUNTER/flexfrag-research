@@ -138,16 +138,38 @@ after resources become free. Optional scenario fields
 search, with `bounded_max_decision_time_s` (default 1 second) checked between
 evaluations. The exact fragmentation scorer cannot be interrupted, so the
 time cutoff is best effort, not a strict scheduling deadline. Within the
-same GPU type, replica count and global batch size, it
-prunes configurations dominated in goodput, throughput, resource demand,
+same GPU type, replica count and global batch size, it prunes configurations
+dominated in goodput, throughput, resource demand,
 uncertainty and interference sensitivity. The active configuration is always
 retained because moving away from it has a cost. Each decision records its
 placement probes, objective evaluations and pruned configuration count in
 `diagnostics`.
 
-This is an experimental search heuristic. It retains running jobs and does
-not enforce a pending-wait deadline; scenarios with `max_pending_wait_s`
-cannot select it. It scores candidates with the exact small-instance
-fragmentation calculation, so these limits do not guarantee a wall time or
-scale to large clusters. Compare its decision times and outcomes against the
-exhaustive reference with repeated trials before drawing performance claims.
+With `max_pending_wait_s`, the engine schedules a pending-wait boundary and
+the policy gives priority to serving overdue jobs. It can preempt one running
+allocation to make room. `bounded_min_residence_s` (default 0) delays
+reconfiguration of a running job after its last transition and avoids
+reconfiguration while an earlier transition is still in progress. It does
+not prevent deadline preemption. These limited candidates and the best-effort
+time cutoff do not prove starvation freedom; a job may require multiple
+preemptions or exhaust the search budget. The exact small-instance
+fragmentation scorer also has no large-cluster runtime guarantee. Compare
+decision times and outcomes against the exhaustive reference with repeated
+trials before drawing performance claims.
+
+### Small-instance MILP reference
+
+Run `--policy milp` to solve a binary model with PuLP/CBC on a small scenario.
+It uses one binary variable for each job configuration and complete gang
+placement and another for each enumerated feasible joint decision. The latter
+allows the current non-additive fragmentation score to enter the model
+exactly. Explicit constraints enforce one option per job, node CPU/memory,
+per-device GPU share/memory and an optional simultaneous migration cap.
+`milp_max_decisions` (default 1000) and
+`milp_max_simultaneous_migrations` (optional) are scenario fields. The
+objective is exact **for the current simulator objective and enumerated
+decisions**. It is not an independent scalability benchmark: generating
+complete decisions can itself be exponential, and the current objective
+still lacks the proposal's measured interference and fairness-debt terms.
+The CLI's `all` option omits this potentially expensive reference; request
+it explicitly with `--policy milp`.

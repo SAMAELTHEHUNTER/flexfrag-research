@@ -3,11 +3,16 @@ from pathlib import Path
 import pytest
 
 from flexfrag.cli.experiment import load_scenario, main
-from flexfrag.contracts import JobConfiguration, JobSpec
-from flexfrag.experiments import ExperimentScenario, run_scenario
-from flexfrag.policies import BoundedCandidatePolicy
+from flexfrag.contracts import JobConfiguration, JobRuntimeState, JobSpec
+from flexfrag.experiments import ExperimentScenario, run_experiment, run_scenario
+from flexfrag.policies import BoundedCandidatePolicy, ReferencePolicy
 from flexfrag.policies.pareto import pareto_configurations
-from flexfrag.simulator import apply_job_submission
+from flexfrag.simulator import (
+    SimulationState,
+    advance_progress,
+    apply_decision,
+    apply_job_submission,
+)
 from flexfrag.simulator.decision import validate_decision_against_state
 
 
@@ -79,12 +84,40 @@ def test_cli_accepts_bounded_policy(tmp_path: Path) -> None:
     assert (tmp_path / "tiny-gpu-bounded.json").is_file()
 
 
-def test_scenario_rejects_unsupported_pending_wait_threshold() -> None:
+def test_bounded_policy_serves_overdue_job_at_engine_deadline() -> None:
     scenario = example("tiny-gpu.yaml")
-    values = scenario.model_dump()
-    values["max_pending_wait_s"] = 10.0
-    with pytest.raises(ValueError, match="does not enforce"):
-        run_scenario(ExperimentScenario.model_validate(values), "bounded")
+    first = apply_job_submission(
+        scenario.initial_state, scenario.submissions[0]
+    )
+    first_decision = ReferencePolicy(
+        scenario.demands, scenario.objective_parameters
+    ).schedule(first.to_scheduling_round())
+    running = advance_progress(apply_decision(first, first_decision), 4.0)
+    values = running.model_dump()
+    waiting = scenario.submissions[0].job.model_dump()
+    waiting["job_id"] = "job-2"
+    values["jobs"] += (waiting,)
+    values["job_states"] += (
+        JobRuntimeState(
+            job_id="job-2", status="pending", last_transition_time_s=0.0
+        ).model_dump(),
+    )
+    state = SimulationState.model_validate(values)
+    policy = BoundedCandidatePolicy(
+        scenario.demands,
+        scenario.objective_parameters,
+        max_pending_wait_s=5.0,
+    )
+
+    result = run_experiment(
+        state, (), policy, scenario.demands, horizon_s=7.0
+    )
+    assert [record.timestamp_s for record in result.history] == [4.0, 5.0, 7.0]
+    deadline_decision = result.history[1].decision
+    assert deadline_decision is not None
+    assert deadline_decision.preempt_job_ids == ("job-1",)
+    assert [a.job_id for a in deadline_decision.allocations] == ["job-2"]
+    assert deadline_decision.diagnostics["served_overdue_jobs"] == 1
 
 
 def test_pareto_prunes_like_resource_configs_but_keeps_current() -> None:
@@ -174,4 +207,43 @@ def test_invalid_time_limit_is_rejected(limit: float) -> None:
             scenario.demands,
             scenario.objective_parameters,
             max_decision_time_s=limit,
+        )
+
+
+def test_minimum_residence_blocks_early_migration() -> None:
+    scenario = example("heterogeneous-two-jobs.yaml")
+    first = apply_job_submission(
+        scenario.initial_state, scenario.submissions[0]
+    )
+    first_decision = ReferencePolicy(
+        scenario.demands, scenario.objective_parameters,
+        restart_cost_s=scenario.restart_cost_s,
+        migration_cost_s=scenario.migration_cost_s,
+    ).schedule(first.to_scheduling_round())
+    state = apply_job_submission(
+        advance_progress(apply_decision(first, first_decision), 1.0),
+        scenario.submissions[1],
+    )
+    policy = BoundedCandidatePolicy(
+        scenario.demands,
+        scenario.objective_parameters,
+        min_residence_s=5.0,
+    )
+    decision = policy.schedule(state.to_scheduling_round())
+    assert len(decision.allocations) == 1
+    assert decision.allocations[0].configuration_id == "flexible-a100"
+    assert decision.pending_job_ids == ("specialized",)
+    validate_decision_against_state(decision, state)
+
+
+@pytest.mark.parametrize(
+    "duration", [-1.0, float("inf"), float("nan")]
+)
+def test_invalid_minimum_residence_is_rejected(duration: float) -> None:
+    scenario = example("tiny-gpu.yaml")
+    with pytest.raises(ValueError, match="finite and nonnegative"):
+        BoundedCandidatePolicy(
+            scenario.demands,
+            scenario.objective_parameters,
+            min_residence_s=duration,
         )

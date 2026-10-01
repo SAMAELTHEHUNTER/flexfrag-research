@@ -17,6 +17,7 @@ from flexfrag.policies import (
     NoOpPolicy,
     ReferencePolicy,
     SchedulingPolicy,
+    SmallMilpPolicy,
 )
 from flexfrag.policies.objective import ObjectiveParameters
 from flexfrag.simulator import JobSubmissionEvent, SimulationState
@@ -57,6 +58,13 @@ class ExperimentScenario(ContractModel):
     bounded_max_decision_time_s: float = Field(
         default=1.0, gt=0, allow_inf_nan=False
     )
+    bounded_min_residence_s: float = Field(
+        default=0.0, ge=0, allow_inf_nan=False
+    )
+    milp_max_decisions: int = Field(default=1000, ge=1)
+    milp_max_simultaneous_migrations: int | None = Field(
+        default=None, ge=0
+    )
 
     @model_validator(mode="after")
     def validate_timeline(self) -> ExperimentScenario:
@@ -90,7 +98,7 @@ class ExperimentScenario(ContractModel):
 
 def run_scenario(
     scenario: ExperimentScenario,
-    policy_name: Literal["reference", "bounded", "fifo", "noop"],
+    policy_name: Literal["reference", "bounded", "milp", "fifo", "noop"],
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
 
@@ -103,10 +111,6 @@ def run_scenario(
             migration_cost_s=scenario.migration_cost_s,
         )
     elif policy_name == "bounded":
-        if scenario.max_pending_wait_s is not None:
-            raise ValueError(
-                "bounded policy does not enforce max_pending_wait_s"
-            )
         policy = BoundedCandidatePolicy(
             scenario.demands,
             scenario.objective_parameters,
@@ -118,8 +122,21 @@ def run_scenario(
                 scenario.bounded_max_placements_per_configuration
             ),
             max_decision_time_s=scenario.bounded_max_decision_time_s,
+            max_pending_wait_s=scenario.max_pending_wait_s,
+            min_residence_s=scenario.bounded_min_residence_s,
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
+        )
+    elif policy_name == "milp":
+        policy = SmallMilpPolicy(
+            scenario.demands,
+            scenario.objective_parameters,
+            restart_cost_s=scenario.restart_cost_s,
+            migration_cost_s=scenario.migration_cost_s,
+            max_decisions=scenario.milp_max_decisions,
+            max_simultaneous_migrations=(
+                scenario.milp_max_simultaneous_migrations
+            ),
         )
     elif policy_name == "fifo":
         policy = FIFOPolicy(

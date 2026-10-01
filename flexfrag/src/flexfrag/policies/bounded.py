@@ -17,6 +17,7 @@ from flexfrag.contracts.validation import (
     validate_active_allocations,
 )
 from flexfrag.metrics import FragmentationDemand
+from flexfrag.policies.fairness import pending_wait_s
 from flexfrag.policies.objective import (
     ObjectiveParameters,
     score_decision_objective,
@@ -42,6 +43,8 @@ class BoundedCandidatePolicy:
         max_objective_evaluations: int = 64,
         max_placements_per_configuration: int = 2,
         max_decision_time_s: float | None = None,
+        max_pending_wait_s: float | None = None,
+        min_residence_s: float = 0.0,
         restart_cost_s: float = 0.0,
         migration_cost_s: float = 0.0,
     ) -> None:
@@ -68,6 +71,12 @@ class BoundedCandidatePolicy:
             or max_decision_time_s <= 0
         ):
             raise ValueError("max_decision_time_s must be finite and positive")
+        if max_pending_wait_s is not None and (
+            not math.isfinite(max_pending_wait_s) or max_pending_wait_s <= 0
+        ):
+            raise ValueError("max_pending_wait_s must be finite and positive")
+        if not math.isfinite(min_residence_s) or min_residence_s < 0:
+            raise ValueError("min_residence_s must be finite and nonnegative")
 
         self._demands = tuple(demands)
         self._parameters = parameters
@@ -79,10 +88,16 @@ class BoundedCandidatePolicy:
         self._restart_cost_s = restart_cost_s
         self._migration_cost_s = migration_cost_s
         self._max_decision_time_s = max_decision_time_s
+        self._max_pending_wait_s = max_pending_wait_s
+        self._min_residence_s = min_residence_s
 
     @property
     def name(self) -> str:
         return "bounded"
+
+    @property
+    def max_pending_wait_s(self) -> float | None:
+        return self._max_pending_wait_s
 
     def schedule(
         self, scheduling_round: SchedulingRound
@@ -117,6 +132,22 @@ class BoundedCandidatePolicy:
             state.job_id: state.status
             for state in scheduling_round.job_states
         }
+        states_by_id = {
+            state.job_id: state for state in scheduling_round.job_states
+        }
+
+        def can_reconfigure(job_id: str) -> bool:
+            current = states_by_id[job_id]
+            if (
+                current.transition_end_time_s is not None
+                and current.transition_end_time_s > scheduling_round.timestamp_s
+            ):
+                return False
+            return (
+                current.last_transition_time_s is None
+                or scheduling_round.timestamp_s
+                - current.last_transition_time_s >= self._min_residence_s
+            )
         pending = sorted(
             (
                 job for job in scheduling_round.jobs
@@ -124,6 +155,13 @@ class BoundedCandidatePolicy:
             ),
             key=lambda job: (job.submission_time_s, job.job_id),
         )
+        overdue_waits = {
+            job.job_id: wait
+            for job in pending
+            if self._max_pending_wait_s is not None
+            for wait in (pending_wait_s(scheduling_round, job.job_id),)
+            if wait >= self._max_pending_wait_s
+        }
         score_state = SimulationState(
             timestamp_s=scheduling_round.timestamp_s,
             cluster=scheduling_round.cluster,
@@ -133,6 +171,7 @@ class BoundedCandidatePolicy:
         )
         allocations = tuple(scheduling_round.active_allocations)
         known_allocation_ids = {item.allocation_id for item in allocations}
+        originally_running = {item.job_id for item in allocations}
         allocation_number = 0
         probes = 0
         evaluations = 0
@@ -152,6 +191,18 @@ class BoundedCandidatePolicy:
                 pending_job_ids=tuple(
                     job.job_id for job in pending if job.job_id not in allocated
                 ),
+                preempt_job_ids=tuple(
+                    sorted(originally_running - allocated)
+                ),
+            )
+
+        def fairness_key(selected: tuple[Allocation, ...]) -> tuple[int, float, int]:
+            allocated = {item.job_id for item in selected}
+            served = allocated & overdue_waits.keys()
+            return (
+                len(served),
+                math.fsum(overdue_waits[job_id] for job_id in served),
+                len(allocated & originally_running),
             )
 
         def score(selected: tuple[Allocation, ...]) -> float:
@@ -216,7 +267,7 @@ class BoundedCandidatePolicy:
                         break
 
         best_value = score(allocations)
-        originally_running = {item.job_id for item in allocations}
+        best_rank = fairness_key(allocations)
         for job in pending:
             if (
                 evaluations >= self._max_objective_evaluations
@@ -226,14 +277,17 @@ class BoundedCandidatePolicy:
                 break
             best_allocations = allocations
             best_job_value = best_value
+            best_job_rank = best_rank
 
             for candidate in candidate_allocations(job.job_id, allocations):
                 if evaluations >= self._max_objective_evaluations or time_expired():
                     break
                 selected = (*allocations, candidate)
                 value = score(selected)
-                if value > best_job_value:
+                rank = fairness_key(selected)
+                if (rank, value) > (best_job_rank, best_job_value):
                     best_job_value = value
+                    best_job_rank = rank
                     best_allocations = selected
 
             # Explore one running job's reconfiguration along with admission.
@@ -246,6 +300,8 @@ class BoundedCandidatePolicy:
                 ):
                     break
                 if previous.job_id not in originally_running:
+                    continue
+                if not can_reconfigure(previous.job_id):
                     continue
                 remaining = tuple(
                     item for item in allocations if item.job_id != previous.job_id
@@ -275,12 +331,45 @@ class BoundedCandidatePolicy:
                             break
                         selected = (*remaining, replacement, candidate)
                         value = score(selected)
-                        if value > best_job_value:
+                        rank = fairness_key(selected)
+                        if (rank, value) > (best_job_rank, best_job_value):
                             best_job_value = value
+                            best_job_rank = rank
+                            best_allocations = selected
+
+            # An overdue job may require freeing a running allocation.
+            if job.job_id in overdue_waits:
+                for previous in allocations:
+                    if (
+                        previous.job_id not in originally_running
+                        or evaluations >= self._max_objective_evaluations
+                        or probes >= self._max_placement_probes
+                        or time_expired()
+                    ):
+                        continue
+                    remaining = tuple(
+                        item for item in allocations
+                        if item.job_id != previous.job_id
+                    )
+                    for candidate in candidate_allocations(
+                        job.job_id, remaining
+                    ):
+                        if (
+                            evaluations >= self._max_objective_evaluations
+                            or time_expired()
+                        ):
+                            break
+                        selected = (*remaining, candidate)
+                        value = score(selected)
+                        rank = fairness_key(selected)
+                        if (rank, value) > (best_job_rank, best_job_value):
+                            best_job_value = value
+                            best_job_rank = rank
                             best_allocations = selected
 
             allocations = best_allocations
             best_value = best_job_value
+            best_rank = best_job_rank
 
         # Revisit a running job after another job completes and releases
         # resources. Keep all other allocations reserved.
@@ -291,6 +380,8 @@ class BoundedCandidatePolicy:
                 or time_expired()
             ):
                 break
+            if not can_reconfigure(previous.job_id):
+                continue
             remaining = tuple(
                 item for item in allocations if item.job_id != previous.job_id
             )
@@ -304,8 +395,10 @@ class BoundedCandidatePolicy:
                     continue
                 selected = (*remaining, replacement)
                 value = score(selected)
-                if value > best_value:
+                rank = fairness_key(selected)
+                if (rank, value) > (best_rank, best_value):
                     best_value = value
+                    best_rank = rank
                     allocations = selected
 
         decision = decision_for(allocations, evaluations)
@@ -319,6 +412,8 @@ class BoundedCandidatePolicy:
                     "objective_evaluations": evaluations,
                     "pruned_configurations": pruned_configurations,
                     "time_budget_exhausted": time_expired(),
+                    "overdue_jobs": len(overdue_waits),
+                    "served_overdue_jobs": best_rank[0],
                 },
             }
         )

@@ -19,7 +19,11 @@ from flexfrag.metrics import (
     summarize_scheduler_runtimes,
     summarize_time_weighted_metrics,
 )
-from flexfrag.policies import ReferencePolicy, SchedulingPolicy
+from flexfrag.policies import (
+    BoundedCandidatePolicy,
+    ReferencePolicy,
+    SchedulingPolicy,
+)
 from flexfrag.simulator import (
     ExperimentEndEvent,
     SchedulingTickEvent,
@@ -65,7 +69,7 @@ def run_experiment(
     if type(max_boundaries) is not int or max_boundaries < 2:
         raise ValueError("max_boundaries must be an integer of at least 2")
 
-    if isinstance(policy, ReferencePolicy):
+    if isinstance(policy, ReferencePolicy | BoundedCandidatePolicy):
         if (
             max_pending_wait_s is not None
             and max_pending_wait_s != policy.max_pending_wait_s
