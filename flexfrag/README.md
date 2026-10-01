@@ -201,3 +201,23 @@ complete decisions can itself be exponential, and the current objective
 still lacks the proposal's measured interference and fairness-debt terms.
 The CLI's `all` option omits this potentially expensive reference; request
 it explicitly with `--policy milp`.
+
+### Objective sensitivity and ablation
+
+Run a one-factor sweep with the same workload, arrivals and observation
+horizon at each setting:
+
+```bash
+PYTHONPATH=src python -m flexfrag.cli.sensitivity examples/tiny-gpu.yaml \
+  --policy reference --weight fragmentation_weight \
+  --value 0 --value 0.5 --value 2 \
+  --output results/tiny-gpu-fragmentation-sweep.json
+```
+
+The command accepts `reference`, `bounded` and `milp` and can vary
+`fragmentation_weight`, `transition_weight` or `pending_wait_weight`.
+Setting a weight to zero disables that objective term. The JSON records
+the original coefficients and each complete simulation result. Repeating a
+deterministic synthetic scenario does not provide independent samples or a
+confidence interval. Tune coefficients on workloads separate from the final
+evaluation and report variability from measured or trace-driven repeats.
