@@ -3,8 +3,18 @@ from pathlib import Path
 import pytest
 
 from flexfrag.cli.experiment import load_scenario, main
-from flexfrag.contracts import JobConfiguration, JobRuntimeState, JobSpec
+from flexfrag.contracts import (
+    Allocation,
+    JobConfiguration,
+    JobRuntimeState,
+    JobSpec,
+    SchedulingDecision,
+)
 from flexfrag.experiments import ExperimentScenario, run_experiment, run_scenario
+from flexfrag.experiments.profiles import (
+    ConfigurationObservation,
+    calibrate_submitted_job,
+)
 from flexfrag.policies import BoundedCandidatePolicy, ReferencePolicy
 from flexfrag.policies.pareto import pareto_configurations
 from flexfrag.simulator import (
@@ -247,3 +257,89 @@ def test_invalid_minimum_residence_is_rejected(duration: float) -> None:
             scenario.objective_parameters,
             min_residence_s=duration,
         )
+
+
+@pytest.mark.parametrize(
+    ("fast_samples", "expect_upgrade"),
+    [((65.0, 75.0), True), ((30.0, 90.0), False), (None, False)],
+)
+def test_optional_observed_range_guard_for_solo_upgrade(
+    fast_samples: tuple[float, float] | None,
+    expect_upgrade: bool,
+) -> None:
+    scenario = example("tiny-gpu.yaml")
+    event = scenario.submissions[0]
+    slow = event.job.configurations[0]
+    fast = JobConfiguration.model_validate(
+        {
+            **slow.model_dump(),
+            "configuration_id": "fast",
+            "predicted_goodput_samples_per_second": 60.0,
+        }
+    )
+    job = JobSpec.model_validate(
+        {
+            **event.job.model_dump(),
+            "total_steps": 1000,
+            "configurations": (slow, fast),
+        }
+    )
+    if fast_samples is not None:
+        observations = tuple(
+            ConfigurationObservation(
+                observation_id=f"{configuration_id}-{index}",
+                source="example-profile",
+                job_id=job.job_id,
+                configuration_id=configuration_id,
+                throughput_steps_per_second=1.0,
+                goodput_samples_per_second=goodput,
+            )
+            for configuration_id, samples in (
+                (slow.configuration_id, (30.0, 50.0)),
+                (fast.configuration_id, fast_samples),
+            )
+            for index, goodput in enumerate(samples)
+        )
+        job = calibrate_submitted_job(job, observations)
+    pending = apply_job_submission(
+        scenario.initial_state, event.model_copy(update={"job": job})
+    )
+    placement = scenario.initial_state.cluster.nodes[0]
+    allocation = Allocation.model_validate(
+        {
+            "allocation_id": "running-slow",
+            "job_id": job.job_id,
+            "configuration_id": slow.configuration_id,
+            "timestamp_s": pending.timestamp_s,
+            "placements": (
+                {
+                    "replica_index": 0,
+                    "node_id": placement.node_id,
+                    "gpu_device_id": placement.gpus[0].device_id,
+                    "cpu_millicores": slow.cpu_millicores_per_replica,
+                    "memory_mib": slow.memory_mib_per_replica,
+                    "gpu_milli": slow.gpu_milli_per_replica,
+                },
+            ),
+            "expected_throughput_steps_per_second": 1.0,
+            "expected_goodput_samples_per_second": 40.0,
+        }
+    )
+    start = SchedulingDecision(
+        decision_id="start-slow",
+        round_id=pending.round_id,
+        timestamp_s=pending.timestamp_s,
+        allocations=(allocation,),
+    )
+    running = apply_decision(pending, start)
+    policy = BoundedCandidatePolicy(
+        scenario.demands,
+        scenario.objective_parameters,
+        require_observed_upgrade_gain=True,
+    )
+    selected = policy.schedule(running.to_scheduling_round())
+    assert (selected.allocations[0].configuration_id == "fast") is expect_upgrade
+    rejected = selected.diagnostics["uncertain_upgrades_rejected"]
+    assert isinstance(rejected, int)
+    assert (rejected > 0) is not expect_upgrade
+    validate_decision_against_state(selected, running)

@@ -68,10 +68,31 @@ def calibrate_submitted_job(
                     "predicted_throughput_steps_per_second": throughput,
                     "predicted_goodput_samples_per_second": goodput,
                     "attributes": {
-                        **configuration.attributes,
+                        **{
+                            key: value
+                            for key, value in configuration.attributes.items()
+                            if key not in (
+                                "profile_goodput_min_samples_per_second",
+                                "profile_goodput_max_samples_per_second",
+                            )
+                        },
                         "profile_observation_count": count,
                         "profile_sources": ",".join(
                             sorted({item.source for item in measured})
+                        ),
+                        **(
+                            {
+                                "profile_goodput_min_samples_per_second": min(
+                                    item.goodput_samples_per_second
+                                    for item in measured
+                                ),
+                                "profile_goodput_max_samples_per_second": max(
+                                    item.goodput_samples_per_second
+                                    for item in measured
+                                ),
+                            }
+                            if count >= 2
+                            else {}
                         ),
                     },
                 }

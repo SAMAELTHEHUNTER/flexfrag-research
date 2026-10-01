@@ -45,6 +45,7 @@ class BoundedCandidatePolicy:
         max_decision_time_s: float | None = None,
         max_pending_wait_s: float | None = None,
         min_residence_s: float = 0.0,
+        require_observed_upgrade_gain: bool = False,
         restart_cost_s: float = 0.0,
         migration_cost_s: float = 0.0,
     ) -> None:
@@ -90,6 +91,7 @@ class BoundedCandidatePolicy:
         self._max_decision_time_s = max_decision_time_s
         self._max_pending_wait_s = max_pending_wait_s
         self._min_residence_s = min_residence_s
+        self._require_observed_upgrade_gain = require_observed_upgrade_gain
 
     @property
     def name(self) -> str:
@@ -175,6 +177,36 @@ class BoundedCandidatePolicy:
         allocation_number = 0
         probes = 0
         evaluations = 0
+        uncertain_upgrades_rejected = 0
+
+        def supported_upgrade(previous: Allocation, replacement: Allocation) -> bool:
+            """Use observed ranges only for solo configuration upgrades."""
+            if (
+                not self._require_observed_upgrade_gain
+                or previous.configuration_id == replacement.configuration_id
+            ):
+                return True
+            job = jobs_by_id[previous.job_id]
+            old = job.configuration_by_id(previous.configuration_id).attributes
+            new = job.configuration_by_id(replacement.configuration_id).attributes
+            for attributes in (old, new):
+                count = attributes.get("profile_observation_count")
+                if not isinstance(count, int) or isinstance(count, bool) or count < 2:
+                    return False
+            upper = old.get("profile_goodput_max_samples_per_second")
+            lower = new.get("profile_goodput_min_samples_per_second")
+            if (
+                not isinstance(upper, int | float)
+                or isinstance(upper, bool)
+                or not isinstance(lower, int | float)
+                or isinstance(lower, bool)
+            ):
+                return False
+            return (
+                math.isfinite(upper)
+                and math.isfinite(lower)
+                and lower > upper
+            )
 
         def decision_for(
             selected: tuple[Allocation, ...],
@@ -393,6 +425,9 @@ class BoundedCandidatePolicy:
                     and replacement.placements == previous.placements
                 ):
                     continue
+                if not supported_upgrade(previous, replacement):
+                    uncertain_upgrades_rejected += 1
+                    continue
                 selected = (*remaining, replacement)
                 value = score(selected)
                 rank = fairness_key(selected)
@@ -414,6 +449,7 @@ class BoundedCandidatePolicy:
                     "time_budget_exhausted": time_expired(),
                     "overdue_jobs": len(overdue_waits),
                     "served_overdue_jobs": best_rank[0],
+                    "uncertain_upgrades_rejected": uncertain_upgrades_rejected,
                 },
             }
         )

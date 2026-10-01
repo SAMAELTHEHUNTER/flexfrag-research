@@ -54,6 +54,8 @@ def test_profiled_scenario_uses_observed_configuration_mean() -> None:
     assert configuration.predicted_goodput_samples_per_second == 96.0
     assert configuration.attributes["profile_observation_count"] == 2
     assert configuration.attributes["profile_sources"] == "short-gpu-run"
+    assert configuration.attributes["profile_goodput_min_samples_per_second"] == 64.0
+    assert configuration.attributes["profile_goodput_max_samples_per_second"] == 128.0
     assert ExperimentScenario.model_validate_json(
         scenario.model_dump_json()
     ) == scenario
@@ -93,6 +95,17 @@ def test_profile_rejects_unknown_jobs_and_duplicate_observation_ids() -> None:
                 "profiles": (observation("one"), observation("one")),
             }
         )
+
+
+def test_single_observation_does_not_claim_an_observed_range() -> None:
+    original = load_scenario(EXAMPLES / "tiny-gpu.yaml")
+    scenario = ExperimentScenario.model_validate(
+        {**original.model_dump(), "profiles": (observation("only"),)}
+    )
+    result = run_scenario(scenario, "reference")
+    attributes = result.final_state.job_by_id("job-1").configurations[0].attributes
+    assert attributes["profile_observation_count"] == 1
+    assert "profile_goodput_min_samples_per_second" not in attributes
 
 
 @pytest.mark.parametrize("invalid", [float("nan"), float("inf"), -1.0])

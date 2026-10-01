@@ -93,10 +93,12 @@ profiles:
 
 For a profiled submitted job, every configuration needs an observation.
 FlexFrag uses the arithmetic mean of the supplied rates and records the
-observation count and sources in each resulting configuration. It does not
-interpolate unmeasured GPU shares or CPU and memory settings, estimate
-uncertainty from these samples, or verify that a source was measured on
-physical hardware. Keep measurement sources separate from evaluation traces.
+observation count and sources in each resulting configuration. With two or
+more observations, it also records the minimum and maximum observed goodput.
+These are sample extremes, not statistical confidence intervals. It does not
+interpolate unmeasured GPU shares or CPU and memory settings, or verify that
+a source was measured on physical hardware. Keep measurement sources separate
+from evaluation traces.
 
 ### GPU memory capacity
 
@@ -156,6 +158,14 @@ preemptions or exhaust the search budget. The exact small-instance
 fragmentation scorer also has no large-cluster runtime guarantee. Compare
 decision times and outcomes against the exhaustive reference with repeated
 trials before drawing performance claims.
+
+Set `bounded_require_observed_upgrade_gain: true` to restrict a solo change
+of a running job's configuration to cases where both configurations have at
+least two profile observations and the candidate's minimum observed goodput
+exceeds the current configuration's maximum. Missing or overlapping ranges
+keep the current configuration. This conservative option does not filter joint
+admissions, overdue-job actions or placement changes within one configuration;
+it does not establish a statistically calibrated confidence guarantee.
 
 ### Small-instance MILP reference
 

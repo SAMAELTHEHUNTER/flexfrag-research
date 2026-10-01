@@ -61,6 +61,7 @@ class ExperimentScenario(ContractModel):
     bounded_min_residence_s: float = Field(
         default=0.0, ge=0, allow_inf_nan=False
     )
+    bounded_require_observed_upgrade_gain: bool = False
     milp_max_decisions: int = Field(default=1000, ge=1)
     milp_max_simultaneous_migrations: int | None = Field(
         default=None, ge=0
@@ -124,6 +125,9 @@ def run_scenario(
             max_decision_time_s=scenario.bounded_max_decision_time_s,
             max_pending_wait_s=scenario.max_pending_wait_s,
             min_residence_s=scenario.bounded_min_residence_s,
+            require_observed_upgrade_gain=(
+                scenario.bounded_require_observed_upgrade_gain
+            ),
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
         )
