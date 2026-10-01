@@ -107,6 +107,18 @@ interpolate unmeasured GPU shares or CPU and memory settings, or verify that
 a source was measured on physical hardware. Keep measurement sources separate
 from evaluation traces.
 
+For measured same-device sharing, `gpu_pair_observations` accepts exact
+ordered job/configuration pairs (the first job ID sorts before the second),
+GPU type, a source ID, and each job's observed throughput and goodput. The
+scenario validator checks that both configurations exist and that at least
+one device in the scenario cluster can fit the pair's GPU share, GPU memory,
+node CPU and node memory. `summarize_gpu_pair_observations` averages repeated
+measurements of the exact pair while retaining their source names. These
+observations are **ingested evidence only**: scheduling scores, completion
+times and progress do not yet use them. The GPU-sharing simulator needs a
+joint rate model at policy, progress, completion and metrics boundaries
+before such effects can be claimed in results.
+
 ### GPU memory capacity
 
 `gpu_memory_mib_per_replica` is an optional configuration request. When it

@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from flexfrag.contracts import ContractModel
+from flexfrag.experiments.interference import GPUPairObservation
 from flexfrag.experiments.profiles import (
     ConfigurationObservation,
     calibrate_submitted_job,
@@ -31,6 +32,7 @@ class ExperimentScenario(ContractModel):
     initial_state: SimulationState
     submissions: tuple[JobSubmissionEvent, ...] = ()
     profiles: tuple[ConfigurationObservation, ...] = ()
+    gpu_pair_observations: tuple[GPUPairObservation, ...] = ()
     demands: Annotated[
         tuple[FragmentationDemand, ...],
         Field(min_length=1),
@@ -95,6 +97,54 @@ class ExperimentScenario(ContractModel):
             by_job.setdefault(observation.job_id, []).append(observation)
         for job_id, observations in by_job.items():
             calibrate_submitted_job(submission_jobs[job_id], observations)
+
+        pair_ids = [item.observation_id for item in self.gpu_pair_observations]
+        if len(pair_ids) != len(set(pair_ids)):
+            raise ValueError("GPU pair observation IDs must be unique")
+        if set(pair_ids) & set(observation_ids):
+            raise ValueError("profile and GPU pair observation IDs must differ")
+        jobs_by_id = {
+            job.job_id: job
+            for job in (*self.initial_state.jobs, *submission_jobs.values())
+        }
+        for item in self.gpu_pair_observations:
+            try:
+                first = jobs_by_id[item.first_job_id].configuration_by_id(
+                    item.first_configuration_id
+                )
+                second = jobs_by_id[item.second_job_id].configuration_by_id(
+                    item.second_configuration_id
+                )
+            except KeyError as error:
+                raise ValueError(
+                    "GPU pair observation references an unknown job or configuration"
+                ) from error
+            if first.gpu_type != item.gpu_type or second.gpu_type != item.gpu_type:
+                raise ValueError("GPU pair configuration types must match")
+            if not any(
+                gpu.gpu_type == item.gpu_type
+                and gpu.capacity_milli >= (
+                    first.gpu_milli_per_replica
+                    + second.gpu_milli_per_replica
+                )
+                and gpu.memory_mib >= (
+                    first.gpu_memory_mib_per_replica
+                    + second.gpu_memory_mib_per_replica
+                )
+                and node.cpu_millicores >= (
+                    first.cpu_millicores_per_replica
+                    + second.cpu_millicores_per_replica
+                )
+                and node.memory_mib >= (
+                    first.memory_mib_per_replica
+                    + second.memory_mib_per_replica
+                )
+                for node in self.initial_state.cluster.nodes
+                for gpu in node.gpus
+            ):
+                raise ValueError(
+                    "GPU pair cannot share a device in the scenario cluster"
+                )
         return self
 
 

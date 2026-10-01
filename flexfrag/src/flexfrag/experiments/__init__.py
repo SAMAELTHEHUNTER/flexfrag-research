@@ -1,5 +1,10 @@
 """Reproducible small-instance simulation runs."""
 
+from flexfrag.experiments.interference import (
+    GPUPairObservation,
+    GPUPairRateEstimate,
+    summarize_gpu_pair_observations,
+)
 from flexfrag.experiments.optimality import (
     BoundedOracleComparison,
     compare_bounded_to_oracle,
@@ -18,10 +23,13 @@ __all__ = [
     "ConfigurationObservation",
     "ExperimentResult",
     "ExperimentScenario",
+    "GPUPairObservation",
+    "GPUPairRateEstimate",
     "SensitivityPoint",
     "SensitivityResult",
     "compare_bounded_to_oracle",
     "run_experiment",
     "run_scenario",
     "run_weight_sweep",
+    "summarize_gpu_pair_observations",
 ]
