@@ -124,6 +124,42 @@ groups of more than two jobs and multi-replica sharing retain the supplied
 allocation predictions; there is no interpolation or physical measurement
 in the example scenarios.
 
+### Estimating fragmentation demand from prior arrivals
+
+For a trace-based comparison, replace the scenario's explicit `demands`
+with `historical_demand_source` and `historical_demand_jobs`. The latter
+uses the same `JobSpec` format as submitted jobs:
+
+```yaml
+historical_demand_source: training-trace-1
+historical_demand_jobs:
+  - job_id: earlier-job
+    application: training
+    submission_time_s: 0.0
+    total_steps: 100
+    configurations:
+      - configuration_id: half-gpu
+        gpu_type: a100
+        replicas: 1
+        gpu_milli_per_replica: 500
+        cpu_millicores_per_replica: 1000
+        memory_mib_per_replica: 1024
+        global_batch_size: 32
+        local_batch_size: 32
+        predicted_throughput_steps_per_second: 1.0
+        predicted_goodput_samples_per_second: 32.0
+```
+
+Each historical arrival gets equal weight. All its valid configurations
+remain alternatives for one demand; an arrival is counted once. The
+historical jobs do not enter the simulation. Their IDs must differ from
+the evaluation jobs' IDs, and the scenario stores the source name for
+provenance. Supply training data collected independently of the evaluation
+trace; distinct IDs alone cannot establish that separation. Explicit
+`demands` remain available for controlled synthetic experiments. A scenario
+accepts exactly one of these demand sources, and all compared policies use
+the same resolved demand sample.
+
 ### GPU memory capacity
 
 `gpu_memory_mib_per_replica` is an optional configuration request. When it

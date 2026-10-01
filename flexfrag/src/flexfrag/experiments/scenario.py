@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import Field, model_validator
 
-from flexfrag.contracts import ContractModel
+from flexfrag.contracts import ContractModel, Identifier, JobSpec
 from flexfrag.experiments.interference import (
     GPUPairObservation,
     summarize_gpu_pair_observations,
@@ -14,7 +14,7 @@ from flexfrag.experiments.profiles import (
     calibrate_submitted_job,
 )
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
-from flexfrag.metrics import FragmentationDemand
+from flexfrag.metrics import FragmentationDemand, demands_from_history
 from flexfrag.policies import (
     BestFitPolicy,
     BoundedCandidatePolicy,
@@ -36,10 +36,9 @@ class ExperimentScenario(ContractModel):
     submissions: tuple[JobSubmissionEvent, ...] = ()
     profiles: tuple[ConfigurationObservation, ...] = ()
     gpu_pair_observations: tuple[GPUPairObservation, ...] = ()
-    demands: Annotated[
-        tuple[FragmentationDemand, ...],
-        Field(min_length=1),
-    ]
+    demands: tuple[FragmentationDemand, ...] = ()
+    historical_demand_jobs: tuple[JobSpec, ...] = ()
+    historical_demand_source: Identifier | None = None
     horizon_s: float = Field(gt=0, allow_inf_nan=False)
     objective_parameters: ObjectiveParameters
     max_pending_wait_s: float | None = Field(
@@ -75,6 +74,25 @@ class ExperimentScenario(ContractModel):
 
     @model_validator(mode="after")
     def validate_timeline(self) -> ExperimentScenario:
+        if bool(self.demands) == bool(self.historical_demand_jobs):
+            raise ValueError(
+                "provide either explicit demands or historical demand jobs"
+            )
+        if bool(self.historical_demand_jobs) != bool(
+            self.historical_demand_source
+        ):
+            raise ValueError("historical demand jobs require a source")
+        if self.historical_demand_jobs:
+            demands_from_history(self.historical_demand_jobs)
+            evaluation_ids = {
+                job.job_id for job in self.initial_state.jobs
+            } | {event.job.job_id for event in self.submissions}
+            if evaluation_ids & {
+                job.job_id for job in self.historical_demand_jobs
+            }:
+                raise ValueError(
+                    "historical demand jobs must be separate from evaluation jobs"
+                )
         if self.horizon_s <= self.initial_state.timestamp_s:
             raise ValueError("horizon must be later than initial time")
         if any(
@@ -154,6 +172,13 @@ class ExperimentScenario(ContractModel):
                 )
         return self
 
+    @property
+    def resolved_demands(self) -> tuple[FragmentationDemand, ...]:
+        """Return the same demand sample for each compared policy."""
+        if self.historical_demand_jobs:
+            return demands_from_history(self.historical_demand_jobs)
+        return self.demands
+
 
 def run_scenario(
     scenario: ExperimentScenario,
@@ -163,9 +188,11 @@ def run_scenario(
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
 
+    demands = scenario.resolved_demands
+
     if policy_name == "reference":
         policy: SchedulingPolicy = ReferencePolicy(
-            scenario.demands,
+            demands,
             scenario.objective_parameters,
             max_pending_wait_s=scenario.max_pending_wait_s,
             restart_cost_s=scenario.restart_cost_s,
@@ -173,7 +200,7 @@ def run_scenario(
         )
     elif policy_name == "bounded":
         policy = BoundedCandidatePolicy(
-            scenario.demands,
+            demands,
             scenario.objective_parameters,
             max_placement_probes=scenario.bounded_max_placement_probes,
             max_objective_evaluations=(
@@ -193,7 +220,7 @@ def run_scenario(
         )
     elif policy_name == "milp":
         policy = SmallMilpPolicy(
-            scenario.demands,
+            demands,
             scenario.objective_parameters,
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
@@ -253,7 +280,7 @@ def run_scenario(
         initial_state,
         submissions,
         policy,
-        scenario.demands,
+        demands,
         horizon_s=scenario.horizon_s,
         max_boundaries=scenario.max_boundaries,
     )
