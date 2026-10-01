@@ -5,7 +5,10 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from flexfrag.contracts import ContractModel
-from flexfrag.experiments.interference import GPUPairObservation
+from flexfrag.experiments.interference import (
+    GPUPairObservation,
+    summarize_gpu_pair_observations,
+)
 from flexfrag.experiments.profiles import (
     ConfigurationObservation,
     calibrate_submitted_job,
@@ -103,6 +106,8 @@ class ExperimentScenario(ContractModel):
             raise ValueError("GPU pair observation IDs must be unique")
         if set(pair_ids) & set(observation_ids):
             raise ValueError("profile and GPU pair observation IDs must differ")
+        if self.gpu_pair_observations and self.initial_state.gpu_pair_rates:
+            raise ValueError("GPU pair rates have two conflicting sources")
         jobs_by_id = {
             job.job_id: job
             for job in (*self.initial_state.jobs, *submission_jobs.values())
@@ -121,6 +126,8 @@ class ExperimentScenario(ContractModel):
                 ) from error
             if first.gpu_type != item.gpu_type or second.gpu_type != item.gpu_type:
                 raise ValueError("GPU pair configuration types must match")
+            if first.replicas != 1 or second.replicas != 1:
+                raise ValueError("GPU pair observations require single-replica jobs")
             if not any(
                 gpu.gpu_type == item.gpu_type
                 and gpu.capacity_milli >= (
@@ -225,8 +232,25 @@ def run_scenario(
         for event in scenario.submissions
     )
 
+    pair_groups: dict[tuple[str, str, str, str, str], list[GPUPairObservation]] = {}
+    for item in scenario.gpu_pair_observations:
+        key = (
+            item.first_job_id, item.first_configuration_id,
+            item.second_job_id, item.second_configuration_id, item.gpu_type,
+        )
+        pair_groups.setdefault(key, []).append(item)
+    initial_state = SimulationState.model_validate(
+        {
+            **scenario.initial_state.model_dump(),
+            "gpu_pair_rates": tuple(
+                summarize_gpu_pair_observations(items)
+                for _, items in sorted(pair_groups.items())
+            ) if pair_groups else scenario.initial_state.gpu_pair_rates,
+        }
+    )
+
     return run_experiment(
-        scenario.initial_state,
+        initial_state,
         submissions,
         policy,
         scenario.demands,

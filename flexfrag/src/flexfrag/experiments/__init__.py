@@ -1,8 +1,8 @@
 """Reproducible small-instance simulation runs."""
 
+from flexfrag.contracts import GPUPairRateEstimate
 from flexfrag.experiments.interference import (
     GPUPairObservation,
-    GPUPairRateEstimate,
     summarize_gpu_pair_observations,
 )
 from flexfrag.experiments.optimality import (

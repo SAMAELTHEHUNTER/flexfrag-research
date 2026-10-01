@@ -6,6 +6,7 @@ from flexfrag.contracts import (
     Allocation,
     ClusterSpec,
     ContractModel,
+    GPUPairRateEstimate,
     JobRuntimeState,
     JobSpec,
     SchedulingRound,
@@ -21,6 +22,7 @@ class SimulationState(ContractModel):
     jobs: tuple[JobSpec, ...] = ()
     job_states: tuple[JobRuntimeState, ...] = ()
     active_allocations: tuple[Allocation, ...] = ()
+    gpu_pair_rates: tuple[GPUPairRateEstimate, ...] = ()
 
     @property
     def round_id(self) -> str:
@@ -39,6 +41,7 @@ class SimulationState(ContractModel):
             jobs=self.jobs,
             job_states=self.job_states,
             active_allocations=self.active_allocations,
+            gpu_pair_rates=self.gpu_pair_rates,
         )
 
     def job_by_id(self, job_id: str) -> JobSpec:

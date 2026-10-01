@@ -12,6 +12,7 @@ from flexfrag.contracts.cluster import (
     ContractModel,
     Identifier,
 )
+from flexfrag.contracts.interference import GPUPairRateEstimate
 from flexfrag.contracts.validation import validate_active_allocations
 from flexfrag.contracts.workload import JobSpec
 
@@ -50,6 +51,7 @@ class SchedulingRound(ContractModel):
     jobs: tuple[JobSpec, ...] = ()
     job_states: tuple[JobRuntimeState, ...] = ()
     active_allocations: tuple[Allocation, ...] = ()
+    gpu_pair_rates: tuple[GPUPairRateEstimate, ...] = ()
     attributes: dict[str, AttributeValue] = Field(default_factory=dict)
 
     @model_validator(mode="after")

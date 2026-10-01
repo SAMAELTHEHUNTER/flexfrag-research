@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 from pydantic import Field, model_validator
 
-from flexfrag.contracts import ContractModel, Identifier
+from flexfrag.contracts import ContractModel, GPUPairRateEstimate, Identifier
 
 
 class GPUPairObservation(ContractModel):
@@ -32,22 +32,6 @@ class GPUPairObservation(ContractModel):
         if self.first_job_id >= self.second_job_id:
             raise ValueError("pair job IDs must be distinct and sorted")
         return self
-
-
-class GPUPairRateEstimate(ContractModel):
-    """Arithmetic sample means for one exact measured co-location pair."""
-
-    first_job_id: Identifier
-    first_configuration_id: Identifier
-    second_job_id: Identifier
-    second_configuration_id: Identifier
-    gpu_type: Identifier
-    observation_count: int = Field(ge=1)
-    sources: tuple[Identifier, ...]
-    first_throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
-    first_goodput_samples_per_second: float = Field(ge=0, allow_inf_nan=False)
-    second_throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
-    second_goodput_samples_per_second: float = Field(ge=0, allow_inf_nan=False)
 
 
 def summarize_gpu_pair_observations(

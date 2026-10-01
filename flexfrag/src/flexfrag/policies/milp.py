@@ -229,6 +229,7 @@ class SmallMilpPolicy:
             jobs=scheduling_round.jobs,
             job_states=scheduling_round.job_states,
             active_allocations=scheduling_round.active_allocations,
+            gpu_pair_rates=scheduling_round.gpu_pair_rates,
         )
         result = solve_small_milp(
             score_state,

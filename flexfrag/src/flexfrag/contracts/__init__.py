@@ -9,6 +9,7 @@ from flexfrag.contracts.cluster import (
     Identifier,
     NodeSpec,
 )
+from flexfrag.contracts.interference import GPUPairRateEstimate
 from flexfrag.contracts.scheduling import (
     JobRuntimeState,
     JobStatus,
@@ -30,6 +31,7 @@ __all__ = [
     "ClusterSpec",
     "ContractModel",
     "GPUDeviceSpec",
+    "GPUPairRateEstimate",
     "Identifier",
     "JobConfiguration",
     "JobRuntimeState",

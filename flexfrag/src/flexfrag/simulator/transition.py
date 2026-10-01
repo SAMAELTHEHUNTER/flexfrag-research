@@ -45,6 +45,7 @@ def _updated_runtime_state(
     migration_increment: int = 0,
     record_transition: bool,
     transition_end_time_s: float | None = None,
+    clear_observations: bool = False,
 ) -> JobRuntimeState:
     values = job_state.model_dump()
     values.update(
@@ -68,6 +69,9 @@ def _updated_runtime_state(
             ),
         }
     )
+    if clear_observations:
+        values["observed_throughput_steps_per_second"] = None
+        values["observed_goodput_samples_per_second"] = None
     return JobRuntimeState.model_validate(values)
 
 
@@ -179,6 +183,7 @@ def apply_decision(
                         status_changed or allocation_changed
                     ),
                     transition_end_time_s=transition_end_time_s,
+                    clear_observations=status_changed or allocation_changed,
                 )
             )
             continue
@@ -191,6 +196,7 @@ def apply_decision(
                     timestamp_s=state.timestamp_s,
                     restart_increment=1,
                     record_transition=True,
+                    clear_observations=True,
                 )
             )
             continue
@@ -211,4 +217,5 @@ def apply_decision(
         jobs=state.jobs,
         job_states=tuple(next_job_states),
         active_allocations=canonical_allocations,
+        gpu_pair_rates=state.gpu_pair_rates,
     )

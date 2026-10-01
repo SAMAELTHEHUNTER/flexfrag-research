@@ -3,7 +3,8 @@ from __future__ import annotations
 import math
 
 from flexfrag.contracts import JobRuntimeState
-from flexfrag.simulator.completion import effective_throughput
+from flexfrag.simulator.completion import next_completion_timestamp
+from flexfrag.simulator.rates import effective_rates
 from flexfrag.simulator.state import SimulationState
 
 
@@ -37,11 +38,23 @@ def advance_progress(
             "progress cannot move backwards in time"
         )
 
+    if state.gpu_pair_rates and target_time > state.timestamp_s:
+        boundaries = [
+            end_time
+            for job_state in state.job_states
+            if job_state.status == "running"
+            for end_time in (job_state.transition_end_time_s,)
+            if end_time is not None and end_time > state.timestamp_s
+        ]
+        completion_time = next_completion_timestamp(state)
+        if completion_time is not None:
+            boundaries.append(completion_time)
+        if boundaries and target_time > min(boundaries):
+            raise ProgressAdvanceError(
+                "GPU pair progress must stop at the next rate-change boundary"
+            )
+
     elapsed_s = target_time - state.timestamp_s
-    allocations_by_job_id = {
-        allocation.job_id: allocation
-        for allocation in state.active_allocations
-    }
     jobs_by_id = {
         job.job_id: job
         for job in state.jobs
@@ -66,11 +79,7 @@ def advance_progress(
             continue
 
         job = jobs_by_id[job_state.job_id]
-        allocation = allocations_by_job_id[job_state.job_id]
-        throughput = effective_throughput(
-            job_state,
-            allocation,
-        )
+        throughput, _ = effective_rates(state, job.job_id)
         remaining_steps = (
             float(job.total_steps) - job_state.completed_steps
         )
@@ -142,4 +151,5 @@ def advance_progress(
         jobs=state.jobs,
         job_states=tuple(next_job_states),
         active_allocations=next_allocations,
+        gpu_pair_rates=state.gpu_pair_rates,
     )

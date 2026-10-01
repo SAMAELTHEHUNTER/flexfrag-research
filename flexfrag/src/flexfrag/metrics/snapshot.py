@@ -48,11 +48,8 @@ def calculate_snapshot_metrics(
     state: SimulationState,
 ) -> ClusterSnapshotMetrics:
     """Calculate reservations and current estimated goodput."""
+    from flexfrag.simulator.rates import effective_rates
 
-    allocations_by_job = {
-        allocation.job_id: allocation
-        for allocation in state.active_allocations
-    }
     occupied_node_ids = {
         placement.node_id
         for allocation in state.active_allocations
@@ -66,7 +63,6 @@ def calculate_snapshot_metrics(
         if job_state.status != "running":
             continue
 
-        allocation = allocations_by_job[job_state.job_id]
         if (
             job_state.transition_end_time_s is not None
             and job_state.transition_end_time_s > state.timestamp_s
@@ -74,20 +70,11 @@ def calculate_snapshot_metrics(
             transitioning_job_count += 1
             continue
 
-        if (
-            job_state.observed_throughput_steps_per_second == 0
-            or (
-                job_state.observed_throughput_steps_per_second is None
-                and allocation.expected_throughput_steps_per_second == 0
-            )
-        ):
+        throughput, goodput = effective_rates(state, job_state.job_id)
+        if throughput == 0:
             continue
 
-        estimated_goodput += (
-            job_state.observed_goodput_samples_per_second
-            if job_state.observed_goodput_samples_per_second is not None
-            else allocation.expected_goodput_samples_per_second
-        )
+        estimated_goodput += goodput
 
     return ClusterSnapshotMetrics(
         timestamp_s=state.timestamp_s,

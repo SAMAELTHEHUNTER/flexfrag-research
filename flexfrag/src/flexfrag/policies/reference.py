@@ -88,6 +88,7 @@ class ReferencePolicy:
             jobs=scheduling_round.jobs,
             job_states=scheduling_round.job_states,
             active_allocations=scheduling_round.active_allocations,
+            gpu_pair_rates=scheduling_round.gpu_pair_rates,
         )
 
         def score(candidate: SchedulingDecision) -> float:

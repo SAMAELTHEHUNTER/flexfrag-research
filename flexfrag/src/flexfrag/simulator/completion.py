@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from flexfrag.contracts import Allocation, JobRuntimeState
+from flexfrag.simulator.rates import effective_rates
 from flexfrag.simulator.state import SimulationState
 
 
@@ -31,11 +32,7 @@ def predict_job_completion_timestamp(
     if job_state.status != "running":
         return None
 
-    allocation = state.allocation_by_job_id(job_id)
-    throughput = effective_throughput(
-        job_state,
-        allocation,
-    )
+    throughput, _ = effective_rates(state, job_id)
     remaining_steps = (
         float(job.total_steps) - job_state.completed_steps
     )

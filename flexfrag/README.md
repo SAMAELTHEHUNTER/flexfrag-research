@@ -114,10 +114,15 @@ scenario validator checks that both configurations exist and that at least
 one device in the scenario cluster can fit the pair's GPU share, GPU memory,
 node CPU and node memory. `summarize_gpu_pair_observations` averages repeated
 measurements of the exact pair while retaining their source names. These
-observations are **ingested evidence only**: scheduling scores, completion
-times and progress do not yet use them. The GPU-sharing simulator needs a
-joint rate model at policy, progress, completion and metrics boundaries
-before such effects can be claimed in results.
+observations provide rates when exactly two single-replica jobs with matching
+IDs and configurations are training on the same GPU. The simulator uses those
+rates for progress, completion boundaries and estimated goodput; the reference,
+bounded and MILP policies use them in their horizon scores. A transition end
+or job completion changes the active pair and its effective rates. Explicit
+per-job observed runtime rates take precedence. Missing pair observations,
+groups of more than two jobs and multi-replica sharing retain the supplied
+allocation predictions; there is no interpolation or physical measurement
+in the example scenarios.
 
 ### GPU memory capacity
 
@@ -210,7 +215,8 @@ per-device GPU share/memory and an optional simultaneous migration cap.
 objective is exact **for the current simulator objective and enumerated
 decisions**. It is not an independent scalability benchmark: generating
 complete decisions can itself be exponential, and the current objective
-still lacks the proposal's measured interference and fairness-debt terms.
+includes exact observed pair rates when they are supplied; a broader
+interference model and calibrated fairness debt remain proposal work.
 The CLI's `all` option omits this potentially expensive reference; request
 it explicitly with `--policy milp`.
 

@@ -53,4 +53,5 @@ def apply_job_submission(
         jobs=next_jobs,
         job_states=next_job_states,
         active_allocations=state.active_allocations,
+        gpu_pair_rates=state.gpu_pair_rates,
     )

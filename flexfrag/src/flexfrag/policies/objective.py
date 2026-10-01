@@ -14,10 +14,58 @@ from flexfrag.metrics import (
     FragmentationDemand,
     score_decision_fragmentation,
 )
+from flexfrag.simulator.completion import next_completion_timestamp
+from flexfrag.simulator.progress import advance_progress
+from flexfrag.simulator.rates import effective_rates
 from flexfrag.simulator.transition import apply_decision
 
 if TYPE_CHECKING:
     from flexfrag.simulator import SimulationState
+
+
+def _weighted_pair_samples(
+    state: SimulationState,
+    horizon_s: float,
+) -> float:
+    """Integrate measured sharing over transition and completion boundaries."""
+    end_time_s = state.timestamp_s + horizon_s
+    jobs = {job.job_id: job for job in state.jobs}
+    samples = 0.0
+
+    while state.timestamp_s < end_time_s:
+        transition_ends = (
+            job_state.transition_end_time_s
+            for job_state in state.job_states
+            if job_state.status == "running"
+            and job_state.transition_end_time_s is not None
+            and job_state.transition_end_time_s > state.timestamp_s
+        )
+        completion = next_completion_timestamp(state)
+        boundaries = [end_time_s, *transition_ends]
+        if completion is not None:
+            boundaries.append(completion)
+        next_time_s = min(boundaries)
+        duration_s = next_time_s - state.timestamp_s
+        for allocation in state.active_allocations:
+            job_state = state.job_state_by_id(allocation.job_id)
+            if (
+                job_state.transition_end_time_s is not None
+                and job_state.transition_end_time_s > state.timestamp_s
+            ):
+                continue
+            throughput, goodput = effective_rates(state, allocation.job_id)
+            if throughput <= 0:
+                continue
+            remaining_steps = max(
+                0.0, jobs[allocation.job_id].total_steps - job_state.completed_steps
+            )
+            productive_s = min(duration_s, remaining_steps / throughput)
+            samples += (
+                jobs[allocation.job_id].fairness_weight * goodput * productive_s
+            )
+        state = advance_progress(state, next_time_s)
+
+    return samples
 
 
 class ObjectiveParameters(ContractModel):
@@ -137,7 +185,10 @@ def score_decision_objective(
         if changed:
             new_transition_delay_s += delay_s
 
-        throughput = allocation.expected_throughput_steps_per_second
+        if next_state.gpu_pair_rates:
+            continue
+
+        throughput, goodput = effective_rates(next_state, allocation.job_id)
         if throughput <= 0:
             continue
 
@@ -152,10 +203,14 @@ def score_decision_objective(
         )
         weighted_samples += (
             job.fairness_weight
-            * allocation.expected_goodput_samples_per_second
+            * goodput
             * productive_s
         )
 
+    if next_state.gpu_pair_rates:
+        weighted_samples = _weighted_pair_samples(
+            next_state, parameters.horizon_s
+        )
     weighted_rate = weighted_samples / parameters.horizon_s
     served_pending_wait_weighted_s = math.fsum(served_waits)
     delta_gpu_milli = fragmentation.delta_unusable_gpu_milli
