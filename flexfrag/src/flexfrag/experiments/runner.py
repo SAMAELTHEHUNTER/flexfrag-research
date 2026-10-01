@@ -11,10 +11,12 @@ from flexfrag.metrics import (
     FragmentationMetrics,
     JobCompletionSummary,
     PendingTimeSummary,
+    SchedulerRuntimeSummary,
     TimeWeightedMetrics,
     calculate_fragmentation_metrics,
     summarize_job_completions,
     summarize_pending_times,
+    summarize_scheduler_runtimes,
     summarize_time_weighted_metrics,
 )
 from flexfrag.policies import ReferencePolicy, SchedulingPolicy
@@ -41,6 +43,7 @@ class ExperimentResult(ContractModel):
     initial_fragmentation: FragmentationMetrics
     final_fragmentation: FragmentationMetrics
     pending_times: PendingTimeSummary | None = None
+    scheduler_runtime: SchedulerRuntimeSummary | None = None
 
 
 def run_experiment(
@@ -125,6 +128,9 @@ def run_experiment(
         job_completions=summarize_job_completions(engine.state, history),
         pending_times=summarize_pending_times(
             initial_state, engine.state, history
+        ),
+        scheduler_runtime=summarize_scheduler_runtimes(
+            engine.decision_timings
         ),
         initial_fragmentation=initial_fragmentation,
         final_fragmentation=calculate_fragmentation_metrics(

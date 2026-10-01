@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
+from time import perf_counter
 
 from flexfrag.contracts import SchedulingDecision
 from flexfrag.metrics import (
     ClusterSnapshotMetrics,
+    SchedulingCallTiming,
     calculate_snapshot_metrics,
 )
 from flexfrag.policies import SchedulingPolicy
@@ -79,6 +81,7 @@ class SimulationEngine:
         self._policy = policy
         self._last_decision: SchedulingDecision | None = None
         self._history: list[SimulationBoundaryRecord] = []
+        self._decision_timings: list[SchedulingCallTiming] = []
 
         for event in events:
             self.schedule_event(event)
@@ -107,6 +110,11 @@ class SimulationEngine:
     def history(self) -> tuple[SimulationBoundaryRecord, ...]:
         """Return a tuple snapshot of successful boundary records."""
         return tuple(self._history)
+
+    @property
+    def decision_timings(self) -> tuple[SchedulingCallTiming, ...]:
+        """Return wall time for successfully processed policy calls."""
+        return tuple(self._decision_timings)
 
     @property
     def has_pending_events(self) -> bool:
@@ -222,13 +230,21 @@ class SimulationEngine:
 
         boundary_round_id = candidate_state.round_id
         candidate_decision: SchedulingDecision | None = None
+        candidate_timing: SchedulingCallTiming | None = None
 
         if self._policy is not None and not any(
             isinstance(event, ExperimentEndEvent)
             for event in ready_events
         ):
+            started_at = perf_counter()
             candidate_decision = self._policy.schedule(
                 candidate_state.to_scheduling_round()
+            )
+            elapsed_s = max(0.0, perf_counter() - started_at)
+            candidate_timing = SchedulingCallTiming(
+                round_id=boundary_round_id,
+                timestamp_s=next_timestamp_s,
+                elapsed_s=elapsed_s,
             )
             candidate_state = apply_decision(
                 candidate_state,
@@ -278,6 +294,8 @@ class SimulationEngine:
         self._state = candidate_state
         self._last_decision = candidate_decision
         self._history.append(boundary_record)
+        if candidate_timing is not None:
+            self._decision_timings.append(candidate_timing)
         self._processed_pending_deadlines.update(
             due_pending_deadlines
         )

@@ -116,3 +116,12 @@ in the pending state, including intervals after preemption and time still
 pending at the horizon. It reports the mean and interpolated p99 across all
 admitted jobs. Waiting before the initial snapshot is excluded, and the
 metric does not estimate how much longer unfinished jobs would wait.
+
+### Scheduler decision time
+
+`scheduler_runtime` measures wall time spent inside each successful
+`policy.schedule` call, with total, mean, p99, and maximum durations.
+Experiment-end boundaries and failed decisions do not add calls. These
+measurements vary with hardware and system load; compare policies using
+repeated runs on the same host. This instrumentation does not impose an
+online decision-time budget.

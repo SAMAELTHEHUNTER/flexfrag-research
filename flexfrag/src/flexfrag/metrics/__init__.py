@@ -14,6 +14,11 @@ from flexfrag.metrics.fragmentation import (
     FragmentationMetrics,
     calculate_fragmentation_metrics,
 )
+from flexfrag.metrics.runtime import (
+    SchedulerRuntimeSummary,
+    SchedulingCallTiming,
+    summarize_scheduler_runtimes,
+)
 from flexfrag.metrics.snapshot import (
     ClusterSnapshotMetrics,
     calculate_snapshot_metrics,
@@ -39,9 +44,12 @@ __all__ = [
     "JobCompletionSummary",
     "JobPendingTime",
     "PendingTimeSummary",
+    "SchedulerRuntimeSummary",
+    "SchedulingCallTiming",
     "TimeWeightedMetrics",
     "calculate_snapshot_metrics",
     "summarize_job_completions",
     "summarize_pending_times",
+    "summarize_scheduler_runtimes",
     "summarize_time_weighted_metrics",
 ]
