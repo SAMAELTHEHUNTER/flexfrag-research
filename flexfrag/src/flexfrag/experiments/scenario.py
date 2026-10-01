@@ -70,6 +70,11 @@ class ExperimentScenario(ContractModel):
         default=0.0, ge=0, allow_inf_nan=False
     )
     bounded_require_observed_upgrade_gain: bool = False
+    bounded_profile_guided_candidates: bool = False
+    bounded_saturation_fraction: float = Field(
+        default=0.95, gt=0, le=1, allow_inf_nan=False
+    )
+    bounded_max_intermediate_levels: int = Field(default=1, ge=0)
     milp_max_decisions: int = Field(default=1000, ge=1)
     milp_max_simultaneous_migrations: int | None = Field(
         default=None, ge=0
@@ -219,6 +224,9 @@ def run_scenario(
             require_observed_upgrade_gain=(
                 scenario.bounded_require_observed_upgrade_gain
             ),
+            profile_guided_candidates=scenario.bounded_profile_guided_candidates,
+            saturation_fraction=scenario.bounded_saturation_fraction,
+            max_intermediate_levels=scenario.bounded_max_intermediate_levels,
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
             recent_demand_window_s=scenario.recent_demand_window_s,

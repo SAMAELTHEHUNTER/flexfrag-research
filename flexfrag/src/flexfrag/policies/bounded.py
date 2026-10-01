@@ -17,6 +17,7 @@ from flexfrag.contracts.validation import (
     validate_active_allocations,
 )
 from flexfrag.metrics import FragmentationDemand, demands_from_recent_arrivals
+from flexfrag.policies.candidates import select_profiled_candidates
 from flexfrag.policies.fairness import pending_wait_s
 from flexfrag.policies.objective import (
     ObjectiveParameters,
@@ -46,6 +47,9 @@ class BoundedCandidatePolicy:
         max_pending_wait_s: float | None = None,
         min_residence_s: float = 0.0,
         require_observed_upgrade_gain: bool = False,
+        profile_guided_candidates: bool = False,
+        saturation_fraction: float = 0.95,
+        max_intermediate_levels: int = 1,
         restart_cost_s: float = 0.0,
         migration_cost_s: float = 0.0,
         recent_demand_window_s: float | None = None,
@@ -93,6 +97,13 @@ class BoundedCandidatePolicy:
         self._max_pending_wait_s = max_pending_wait_s
         self._min_residence_s = min_residence_s
         self._require_observed_upgrade_gain = require_observed_upgrade_gain
+        if not math.isfinite(saturation_fraction) or not 0 < saturation_fraction <= 1:
+            raise ValueError("saturation_fraction must be finite in (0, 1]")
+        if type(max_intermediate_levels) is not int or max_intermediate_levels < 0:
+            raise ValueError("max_intermediate_levels must be nonnegative")
+        self._profile_guided_candidates = profile_guided_candidates
+        self._saturation_fraction = saturation_fraction
+        self._max_intermediate_levels = max_intermediate_levels
         if recent_demand_window_s is not None and (
             not math.isfinite(recent_demand_window_s)
             or recent_demand_window_s <= 0
@@ -134,11 +145,18 @@ class BoundedCandidatePolicy:
             for allocation in scheduling_round.active_allocations
         }
         configurations_by_job = {
-            job.job_id: pareto_configurations(
-                job.configurations,
-                current_configuration_id=current_configuration_ids.get(
-                    job.job_id
-                ),
+            job.job_id: (
+                select_profiled_candidates(
+                    job,
+                    current_configuration_id=current_configuration_ids.get(job.job_id),
+                    saturation_fraction=self._saturation_fraction,
+                    max_intermediate_levels=self._max_intermediate_levels,
+                )
+                if self._profile_guided_candidates
+                else pareto_configurations(
+                    job.configurations,
+                    current_configuration_id=current_configuration_ids.get(job.job_id),
+                )
             )
             for job in scheduling_round.jobs
         }
@@ -463,6 +481,7 @@ class BoundedCandidatePolicy:
                     "placement_probes": probes,
                     "objective_evaluations": evaluations,
                     "pruned_configurations": pruned_configurations,
+                    "profile_guided_candidates": self._profile_guided_candidates,
                     "time_budget_exhausted": time_expired(),
                     "overdue_jobs": len(overdue_waits),
                     "served_overdue_jobs": best_rank[0],

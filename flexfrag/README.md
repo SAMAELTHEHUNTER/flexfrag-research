@@ -243,6 +243,20 @@ retained because moving away from it has a cost. Each decision records its
 placement probes, objective evaluations and pruned configuration count in
 `diagnostics`.
 
+Set `bounded_profile_guided_candidates: true` to select a smaller set of
+existing configurations when **every** configuration of a job has an exact
+profile observation. Within each GPU type and global batch size, the selector
+keeps the smallest GPU level, the first level reaching 95% of the highest
+measured goodput, the measured peak, and one intermediate GPU level by
+default. It preserves every CPU/memory variant at a selected GPU level and
+the current running configuration. Tune the explicit
+`bounded_saturation_fraction` and `bounded_max_intermediate_levels` fields
+for a controlled sensitivity study. Unprofiled jobs retain all supplied
+configurations, and partial profile coverage is rejected. This opt-in mode
+does not apply the separate Pareto rule to its selected candidates; it does
+not interpolate rates or establish that excluded configurations are inferior
+under the full fragmentation-aware objective.
+
 With `max_pending_wait_s`, the engine schedules a pending-wait boundary and
 the policy gives priority to serving overdue jobs. It can preempt one running
 allocation to make room. `bounded_min_residence_s` (default 0) delays
