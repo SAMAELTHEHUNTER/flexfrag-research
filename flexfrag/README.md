@@ -125,3 +125,29 @@ Experiment-end boundaries and failed decisions do not add calls. These
 measurements vary with hardware and system load; compare policies using
 repeated runs on the same host. This instrumentation does not impose an
 online decision-time budget.
+
+### Bounded candidate scheduler
+
+Use `--policy bounded` to run an additional, limited search on the same
+scenario. The policy considers complete gang placements and can reconfigure
+one running job when admitting a pending job. It also revisits running jobs
+after resources become free. Optional scenario fields
+`bounded_max_placement_probes` (default 256),
+`bounded_max_objective_evaluations` (default 64), and
+`bounded_max_placements_per_configuration` (default 2) cap its candidate
+search, with `bounded_max_decision_time_s` (default 1 second) checked between
+evaluations. The exact fragmentation scorer cannot be interrupted, so the
+time cutoff is best effort, not a strict scheduling deadline. Within the
+same GPU type, replica count and global batch size, it
+prunes configurations dominated in goodput, throughput, resource demand,
+uncertainty and interference sensitivity. The active configuration is always
+retained because moving away from it has a cost. Each decision records its
+placement probes, objective evaluations and pruned configuration count in
+`diagnostics`.
+
+This is an experimental search heuristic. It retains running jobs and does
+not enforce a pending-wait deadline; scenarios with `max_pending_wait_s`
+cannot select it. It scores candidates with the exact small-instance
+fragmentation calculation, so these limits do not guarantee a wall time or
+scale to large clusters. Compare its decision times and outcomes against the
+exhaustive reference with repeated trials before drawing performance claims.

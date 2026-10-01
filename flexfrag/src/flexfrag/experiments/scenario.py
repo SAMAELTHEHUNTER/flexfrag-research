@@ -12,6 +12,7 @@ from flexfrag.experiments.profiles import (
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
 from flexfrag.metrics import FragmentationDemand
 from flexfrag.policies import (
+    BoundedCandidatePolicy,
     FIFOPolicy,
     NoOpPolicy,
     ReferencePolicy,
@@ -50,6 +51,12 @@ class ExperimentScenario(ContractModel):
         allow_inf_nan=False,
     )
     max_boundaries: int = Field(default=10_000, ge=2)
+    bounded_max_placement_probes: int = Field(default=256, ge=1)
+    bounded_max_objective_evaluations: int = Field(default=64, ge=1)
+    bounded_max_placements_per_configuration: int = Field(default=2, ge=1)
+    bounded_max_decision_time_s: float = Field(
+        default=1.0, gt=0, allow_inf_nan=False
+    )
 
     @model_validator(mode="after")
     def validate_timeline(self) -> ExperimentScenario:
@@ -83,7 +90,7 @@ class ExperimentScenario(ContractModel):
 
 def run_scenario(
     scenario: ExperimentScenario,
-    policy_name: Literal["reference", "fifo", "noop"],
+    policy_name: Literal["reference", "bounded", "fifo", "noop"],
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
 
@@ -92,6 +99,25 @@ def run_scenario(
             scenario.demands,
             scenario.objective_parameters,
             max_pending_wait_s=scenario.max_pending_wait_s,
+            restart_cost_s=scenario.restart_cost_s,
+            migration_cost_s=scenario.migration_cost_s,
+        )
+    elif policy_name == "bounded":
+        if scenario.max_pending_wait_s is not None:
+            raise ValueError(
+                "bounded policy does not enforce max_pending_wait_s"
+            )
+        policy = BoundedCandidatePolicy(
+            scenario.demands,
+            scenario.objective_parameters,
+            max_placement_probes=scenario.bounded_max_placement_probes,
+            max_objective_evaluations=(
+                scenario.bounded_max_objective_evaluations
+            ),
+            max_placements_per_configuration=(
+                scenario.bounded_max_placements_per_configuration
+            ),
+            max_decision_time_s=scenario.bounded_max_decision_time_s,
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
         )
