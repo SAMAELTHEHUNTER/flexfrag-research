@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -43,6 +44,16 @@ class ObjectiveParameters(ContractModel):
         ge=0,
         allow_inf_nan=False,
     )
+    pending_wait_weight: float = Field(
+        default=0.0,
+        ge=0,
+        allow_inf_nan=False,
+    )
+    pending_wait_reference_s: float = Field(
+        default=1.0,
+        gt=0,
+        allow_inf_nan=False,
+    )
 
 
 class DecisionObjectiveScore(ContractModel):
@@ -56,6 +67,11 @@ class DecisionObjectiveScore(ContractModel):
         allow_inf_nan=False,
     )
     new_transition_delay_s: float = Field(
+        ge=0,
+        allow_inf_nan=False,
+    )
+    served_pending_wait_weighted_s: float = Field(
+        default=0.0,
         ge=0,
         allow_inf_nan=False,
     )
@@ -87,12 +103,24 @@ def score_decision_objective(
 
     weighted_samples = 0.0
     new_transition_delay_s = 0.0
+    served_waits: list[float] = []
 
     for allocation in decision.allocations:
         job = jobs_by_id[allocation.job_id]
         before = previous_states[allocation.job_id]
         after = next_state.job_state_by_id(allocation.job_id)
         previous = previous_by_job.get(allocation.job_id)
+
+        if before.status == "pending":
+            since_s = max(
+                job.submission_time_s,
+                before.last_transition_time_s
+                if before.last_transition_time_s is not None
+                else job.submission_time_s,
+            )
+            served_waits.append(
+                job.fairness_weight * max(0.0, state.timestamp_s - since_s)
+            )
 
         delay_s = max(
             0.0,
@@ -129,6 +157,7 @@ def score_decision_objective(
         )
 
     weighted_rate = weighted_samples / parameters.horizon_s
+    served_pending_wait_weighted_s = math.fsum(served_waits)
     delta_gpu_milli = fragmentation.delta_unusable_gpu_milli
     value = (
         weighted_rate
@@ -139,11 +168,15 @@ def score_decision_objective(
         - parameters.transition_weight
         * new_transition_delay_s
         / parameters.transition_reference_s
+        + parameters.pending_wait_weight
+        * served_pending_wait_weighted_s
+        / parameters.pending_wait_reference_s
     )
 
     return DecisionObjectiveScore(
         weighted_goodput_samples_per_second=weighted_rate,
         delta_unusable_gpu_milli=delta_gpu_milli,
         new_transition_delay_s=new_transition_delay_s,
+        served_pending_wait_weighted_s=served_pending_wait_weighted_s,
         value=value,
     )

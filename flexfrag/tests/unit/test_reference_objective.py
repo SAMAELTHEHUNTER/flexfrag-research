@@ -337,3 +337,84 @@ def test_scenario_runs_same_submission_with_two_policies() -> None:
     assert reference.job_completions.mean_jct_s == 10.0
     assert noop.job_completions.completed_job_count == 0
     assert reference.history[0].submitted_job_ids == ("job-1",)
+
+
+def test_pending_wait_debt_can_change_reference_choice() -> None:
+    from flexfrag.policies import ReferencePolicy
+
+    original, allocation = make_state_and_allocation()
+    first_node = original.cluster.nodes[0]
+    cluster = ClusterSpec(cluster_id="one-gpu", nodes=(first_node,))
+    full = JobConfiguration.model_validate(
+        {
+            **original.jobs[0].configurations[0].model_dump(),
+            "configuration_id": "full-gpu",
+            "gpu_milli_per_replica": 1000,
+            "predicted_goodput_samples_per_second": 8.0,
+        }
+    )
+    waiting = JobSpec(
+        job_id="waiting", application="training", submission_time_s=0.0,
+        total_steps=100, configurations=(full,),
+    )
+    state = SimulationState(
+        timestamp_s=10.0,
+        cluster=cluster,
+        jobs=(*original.jobs, waiting),
+        job_states=(
+            JobRuntimeState(job_id="job-1", status="running"),
+            JobRuntimeState(
+                job_id="waiting", status="pending", last_transition_time_s=0.0,
+            ),
+        ),
+        active_allocations=(allocation,),
+    )
+    replacement = Allocation.model_validate(
+        {
+            **allocation.model_dump(),
+            "allocation_id": "waiting-allocation",
+            "job_id": "waiting",
+            "configuration_id": "full-gpu",
+            "timestamp_s": 10.0,
+            "placements": (
+                {
+                    **allocation.placements[0].model_dump(),
+                    "gpu_milli": 1000,
+                },
+            ),
+            "expected_goodput_samples_per_second": 8.0,
+        }
+    )
+    serve = SchedulingDecision(
+        decision_id="serve-waiting", round_id=state.round_id,
+        timestamp_s=state.timestamp_s, allocations=(replacement,),
+        preempt_job_ids=("job-1",),
+    )
+    no_debt = parameters()
+    with_debt = no_debt.model_copy(
+        update={"pending_wait_weight": 1.0, "pending_wait_reference_s": 10.0}
+    )
+    baseline = score_decision_objective(state, serve, future_demand(), no_debt)
+    score = score_decision_objective(state, serve, future_demand(), with_debt)
+    assert baseline.served_pending_wait_weighted_s == 10.0
+    assert score.value == pytest.approx(baseline.value + 1.0)
+    assert ReferencePolicy(future_demand(), no_debt).schedule(
+        state.to_scheduling_round()
+    ).allocations[0].job_id == "job-1"
+    selected = ReferencePolicy(future_demand(), with_debt).schedule(
+        state.to_scheduling_round()
+    )
+    assert selected.allocations[0].job_id == "waiting"
+    assert selected.preempt_job_ids == ("job-1",)
+    assert selected.objective_components["served_pending_wait_weighted_s"] == 10.0
+
+    recently_preempted = state.model_dump()
+    recently_preempted["job_states"][1]["last_transition_time_s"] = 9.0
+    reset = SimulationState.model_validate(recently_preempted)
+    reset_serve = serve.model_copy(update={"round_id": reset.round_id})
+    assert score_decision_objective(
+        reset, reset_serve, future_demand(), with_debt
+    ).served_pending_wait_weighted_s == 1.0
+    assert ReferencePolicy(future_demand(), with_debt).schedule(
+        reset.to_scheduling_round()
+    ).allocations[0].job_id == "job-1"

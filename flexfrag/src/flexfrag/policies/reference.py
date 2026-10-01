@@ -130,6 +130,9 @@ class ReferencePolicy:
                     "new_transition_delay_s": (
                         selected_score.new_transition_delay_s
                     ),
+                    "served_pending_wait_weighted_s": (
+                        selected_score.served_pending_wait_weighted_s
+                    ),
                     "value": selected_score.value,
                 },
                 "diagnostics": {

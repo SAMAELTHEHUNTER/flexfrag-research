@@ -174,6 +174,17 @@ keep the current configuration. This conservative option does not filter joint
 admissions, overdue-job actions or placement changes within one configuration;
 it does not establish a statistically calibrated confidence guarantee.
 
+The scheduling objective also accepts `pending_wait_weight` (default 0) and
+`pending_wait_reference_s` (default 1) under `objective_parameters`. For each
+pending job admitted by a decision, it adds the job's fairness weight times
+the seconds since its most recent submission or preemption, divided by the
+reference and multiplied by the pending-wait weight. A zero weight preserves
+the previous objective. This is a tunable reward for serving current wait,
+not a starvation guarantee. The bounded policy still gives priority to
+retaining running jobs until its separate overdue threshold permits
+preemption. Tune the weight on different workloads from those used for final
+evaluation.
+
 ### Small-instance MILP reference
 
 Run `--policy milp` to solve a binary model with PuLP/CBC on a small scenario.
