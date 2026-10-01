@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
-from flexfrag.contracts import JobSpec
+from flexfrag.contracts import JobSpec, SchedulingRound
 from flexfrag.metrics.fragmentation import FragmentationDemand
 
 
@@ -28,3 +29,27 @@ def demands_from_history(
         )
         for job in sorted(jobs, key=lambda item: (item.submission_time_s, item.job_id))
     )
+
+
+def demands_from_recent_arrivals(
+    scheduling_round: SchedulingRound,
+    fallback: Sequence[FragmentationDemand],
+    *,
+    window_s: float,
+) -> tuple[FragmentationDemand, ...]:
+    """Use only jobs admitted by this round within a trailing time window.
+
+    Before an arrival enters the window, use the fixed historical demand
+    sample. This function cannot inspect future submission events.
+    """
+    if not math.isfinite(window_s) or window_s <= 0:
+        raise ValueError("recent demand window must be finite and positive")
+    if not fallback:
+        raise ValueError("fallback demands cannot be empty")
+    recent = tuple(
+        job
+        for job in scheduling_round.jobs
+        if scheduling_round.timestamp_s - window_s < job.submission_time_s
+        <= scheduling_round.timestamp_s
+    )
+    return demands_from_history(recent) if recent else tuple(fallback)

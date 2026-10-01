@@ -11,7 +11,7 @@ from flexfrag.contracts import (
     SchedulingDecision,
     SchedulingRound,
 )
-from flexfrag.metrics import FragmentationDemand
+from flexfrag.metrics import FragmentationDemand, demands_from_recent_arrivals
 from flexfrag.policies.decisions import enumerate_feasible_decisions
 from flexfrag.policies.objective import (
     ObjectiveParameters,
@@ -208,6 +208,7 @@ class SmallMilpPolicy:
         migration_cost_s: float = 0.0,
         max_simultaneous_migrations: int | None = None,
         max_decisions: int = 1000,
+        recent_demand_window_s: float | None = None,
     ) -> None:
         self._demands = tuple(demands)
         self._parameters = parameters
@@ -215,6 +216,12 @@ class SmallMilpPolicy:
         self._migration_cost_s = migration_cost_s
         self._max_simultaneous_migrations = max_simultaneous_migrations
         self._max_decisions = max_decisions
+        if recent_demand_window_s is not None and (
+            not math.isfinite(recent_demand_window_s)
+            or recent_demand_window_s <= 0
+        ):
+            raise ValueError("recent demand window must be finite and positive")
+        self._recent_demand_window_s = recent_demand_window_s
 
     @property
     def name(self) -> str:
@@ -223,6 +230,15 @@ class SmallMilpPolicy:
     def schedule(
         self, scheduling_round: SchedulingRound
     ) -> SchedulingDecision:
+        demands = (
+            demands_from_recent_arrivals(
+                scheduling_round,
+                self._demands,
+                window_s=self._recent_demand_window_s,
+            )
+            if self._recent_demand_window_s is not None
+            else self._demands
+        )
         score_state = SimulationState(
             timestamp_s=scheduling_round.timestamp_s,
             cluster=scheduling_round.cluster,
@@ -233,7 +249,7 @@ class SmallMilpPolicy:
         )
         result = solve_small_milp(
             score_state,
-            self._demands,
+            demands,
             self._parameters,
             restart_cost_s=self._restart_cost_s,
             migration_cost_s=self._migration_cost_s,
@@ -249,6 +265,7 @@ class SmallMilpPolicy:
                     "policy": self.name,
                     "feasible_decision_count": result.feasible_decision_count,
                     "option_count": result.option_count,
+                    "demand_count": len(demands),
                 },
             }
         )

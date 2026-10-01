@@ -4,7 +4,7 @@ import math
 from collections.abc import Sequence
 
 from flexfrag.contracts import SchedulingDecision, SchedulingRound
-from flexfrag.metrics import FragmentationDemand
+from flexfrag.metrics import FragmentationDemand, demands_from_recent_arrivals
 from flexfrag.policies.decisions import enumerate_feasible_decisions
 from flexfrag.policies.fairness import retain_fair_decisions
 from flexfrag.policies.objective import (
@@ -25,6 +25,7 @@ class ReferencePolicy:
         max_pending_wait_s: float | None = None,
         restart_cost_s: float = 0.0,
         migration_cost_s: float = 0.0,
+        recent_demand_window_s: float | None = None,
     ) -> None:
         if not demands:
             raise ValueError("fragmentation demands cannot be empty")
@@ -49,6 +50,12 @@ class ReferencePolicy:
         self._max_pending_wait_s = max_pending_wait_s
         self._restart_cost_s = restart_cost_s
         self._migration_cost_s = migration_cost_s
+        if recent_demand_window_s is not None and (
+            not math.isfinite(recent_demand_window_s)
+            or recent_demand_window_s <= 0
+        ):
+            raise ValueError("recent demand window must be finite and positive")
+        self._recent_demand_window_s = recent_demand_window_s
 
     @property
     def name(self) -> str:
@@ -62,6 +69,15 @@ class ReferencePolicy:
         self,
         scheduling_round: SchedulingRound,
     ) -> SchedulingDecision:
+        demands = (
+            demands_from_recent_arrivals(
+                scheduling_round,
+                self._demands,
+                window_s=self._recent_demand_window_s,
+            )
+            if self._recent_demand_window_s is not None
+            else self._demands
+        )
         candidates = enumerate_feasible_decisions(
             scheduling_round,
             restart_cost_s=self._restart_cost_s,
@@ -101,7 +117,7 @@ class ReferencePolicy:
             return score_decision_objective(
                 score_state,
                 scoring_decision,
-                self._demands,
+                demands,
                 self._parameters,
             ).value
 
@@ -114,7 +130,7 @@ class ReferencePolicy:
                     "round_id": score_state.round_id,
                 }
             ),
-            self._demands,
+            demands,
             self._parameters,
         )
 
@@ -140,6 +156,7 @@ class ReferencePolicy:
                     "policy": self.name,
                     "candidate_count": len(candidates),
                     "fair_candidate_count": len(eligible),
+                    "demand_count": len(demands),
                 },
             }
         )

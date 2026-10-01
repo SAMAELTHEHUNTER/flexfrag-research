@@ -173,6 +173,18 @@ this is an association diagnostic rather than proof that fragmentation caused
 a rejection. Use separate real training and evaluation traces for an
 empirical claim; the included tests use synthetic cluster states.
 
+Set `recent_demand_window_s` to a positive number of seconds to let the
+reference, bounded and small MILP policies estimate fragmentation demand
+from jobs submitted within the trailing window at each scheduling round.
+Each admitted job contributes one equal-weight demand with its configuration
+alternatives. When the window has no arrivals, the policy uses the scenario's
+fixed explicit or historical demand sample. Future submissions are not
+visible to the scheduler. The `initial_fragmentation` and
+`final_fragmentation` experiment fields still use the fixed baseline sample
+for comparable reported metrics; a policy's objective can change with its
+online sample. This is an opt-in causal estimate, not a calibrated predictor
+of future arrivals.
+
 ### GPU memory capacity
 
 `gpu_memory_mib_per_replica` is an optional configuration request. When it

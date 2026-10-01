@@ -16,7 +16,7 @@ from flexfrag.contracts.validation import (
     AllocationValidationError,
     validate_active_allocations,
 )
-from flexfrag.metrics import FragmentationDemand
+from flexfrag.metrics import FragmentationDemand, demands_from_recent_arrivals
 from flexfrag.policies.fairness import pending_wait_s
 from flexfrag.policies.objective import (
     ObjectiveParameters,
@@ -48,6 +48,7 @@ class BoundedCandidatePolicy:
         require_observed_upgrade_gain: bool = False,
         restart_cost_s: float = 0.0,
         migration_cost_s: float = 0.0,
+        recent_demand_window_s: float | None = None,
     ) -> None:
         if not demands:
             raise ValueError("fragmentation demands cannot be empty")
@@ -92,6 +93,12 @@ class BoundedCandidatePolicy:
         self._max_pending_wait_s = max_pending_wait_s
         self._min_residence_s = min_residence_s
         self._require_observed_upgrade_gain = require_observed_upgrade_gain
+        if recent_demand_window_s is not None and (
+            not math.isfinite(recent_demand_window_s)
+            or recent_demand_window_s <= 0
+        ):
+            raise ValueError("recent demand window must be finite and positive")
+        self._recent_demand_window_s = recent_demand_window_s
 
     @property
     def name(self) -> str:
@@ -105,6 +112,15 @@ class BoundedCandidatePolicy:
         self, scheduling_round: SchedulingRound
     ) -> SchedulingDecision:
         start_s = perf_counter()
+        demands = (
+            demands_from_recent_arrivals(
+                scheduling_round,
+                self._demands,
+                window_s=self._recent_demand_window_s,
+            )
+            if self._recent_demand_window_s is not None
+            else self._demands
+        )
 
         def time_expired() -> bool:
             return (
@@ -246,7 +262,7 @@ class BoundedCandidatePolicy:
                 {**decision.model_dump(), "round_id": score_state.round_id}
             )
             return score_decision_objective(
-                score_state, scoring_decision, self._demands, self._parameters
+                score_state, scoring_decision, demands, self._parameters
             ).value
 
         def candidate_allocations(
@@ -451,6 +467,7 @@ class BoundedCandidatePolicy:
                     "overdue_jobs": len(overdue_waits),
                     "served_overdue_jobs": best_rank[0],
                     "uncertain_upgrades_rejected": uncertain_upgrades_rejected,
+                    "demand_count": len(demands),
                 },
             }
         )

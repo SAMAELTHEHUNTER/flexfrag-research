@@ -39,6 +39,9 @@ class ExperimentScenario(ContractModel):
     demands: tuple[FragmentationDemand, ...] = ()
     historical_demand_jobs: tuple[JobSpec, ...] = ()
     historical_demand_source: Identifier | None = None
+    recent_demand_window_s: float | None = Field(
+        default=None, gt=0, allow_inf_nan=False
+    )
     horizon_s: float = Field(gt=0, allow_inf_nan=False)
     objective_parameters: ObjectiveParameters
     max_pending_wait_s: float | None = Field(
@@ -197,6 +200,7 @@ def run_scenario(
             max_pending_wait_s=scenario.max_pending_wait_s,
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
+            recent_demand_window_s=scenario.recent_demand_window_s,
         )
     elif policy_name == "bounded":
         policy = BoundedCandidatePolicy(
@@ -217,6 +221,7 @@ def run_scenario(
             ),
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
+            recent_demand_window_s=scenario.recent_demand_window_s,
         )
     elif policy_name == "milp":
         policy = SmallMilpPolicy(
@@ -225,6 +230,7 @@ def run_scenario(
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
             max_decisions=scenario.milp_max_decisions,
+            recent_demand_window_s=scenario.recent_demand_window_s,
             max_simultaneous_migrations=(
                 scenario.milp_max_simultaneous_migrations
             ),

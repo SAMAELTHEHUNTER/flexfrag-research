@@ -9,7 +9,10 @@ from flexfrag.metrics.delta import (
     DecisionFragmentationDelta,
     score_decision_fragmentation,
 )
-from flexfrag.metrics.demand import demands_from_history
+from flexfrag.metrics.demand import (
+    demands_from_history,
+    demands_from_recent_arrivals,
+)
 from flexfrag.metrics.fragmentation import (
     FragmentationDemand,
     FragmentationMetrics,
@@ -41,6 +44,7 @@ __all__ = [
     "FragmentationMetrics",
     "calculate_fragmentation_metrics",
     "demands_from_history",
+    "demands_from_recent_arrivals",
     "ClusterSnapshotMetrics",
     "JobCompletionMetrics",
     "JobCompletionSummary",
