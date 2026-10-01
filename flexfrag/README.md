@@ -160,6 +160,19 @@ trace; distinct IDs alone cannot establish that separation. Explicit
 accepts exactly one of these demand sources, and all compared policies use
 the same resolved demand sample.
 
+For a small held-out check, call
+`validate_fragmentation_against_holdout(states, training_jobs, holdout_jobs)`.
+It scores the same historical demand sample on each validated cluster state
+and tries to place each held-out GPU job independently, without preemption.
+The result records the predicted unusable GPU share, the fraction of jobs
+that cannot be placed, and Pearson correlation across snapshots when both
+series vary. Snapshots with no free GPU have an undefined fragmentation
+ratio and are excluded from that correlation, though their failures remain
+in the output. CPU and memory scarcity can also cause placement failure, so
+this is an association diagnostic rather than proof that fragmentation caused
+a rejection. Use separate real training and evaluation traces for an
+empirical claim; the included tests use synthetic cluster states.
+
 ### GPU memory capacity
 
 `gpu_memory_mib_per_replica` is an optional configuration request. When it

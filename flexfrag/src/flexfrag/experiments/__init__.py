@@ -1,6 +1,11 @@
 """Reproducible small-instance simulation runs."""
 
 from flexfrag.contracts import GPUPairRateEstimate
+from flexfrag.experiments.fragmentation_validation import (
+    FragmentationValidationPoint,
+    FragmentationValidationSummary,
+    validate_fragmentation_against_holdout,
+)
 from flexfrag.experiments.interference import (
     GPUPairObservation,
     summarize_gpu_pair_observations,
@@ -23,6 +28,8 @@ __all__ = [
     "ConfigurationObservation",
     "ExperimentResult",
     "ExperimentScenario",
+    "FragmentationValidationPoint",
+    "FragmentationValidationSummary",
     "GPUPairObservation",
     "GPUPairRateEstimate",
     "SensitivityPoint",
@@ -32,4 +39,5 @@ __all__ = [
     "run_scenario",
     "run_weight_sweep",
     "summarize_gpu_pair_observations",
+    "validate_fragmentation_against_holdout",
 ]
