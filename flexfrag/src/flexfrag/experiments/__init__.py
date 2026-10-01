@@ -1,5 +1,9 @@
 """Reproducible small-instance simulation runs."""
 
+from flexfrag.experiments.optimality import (
+    BoundedOracleComparison,
+    compare_bounded_to_oracle,
+)
 from flexfrag.experiments.profiles import ConfigurationObservation
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
 from flexfrag.experiments.scenario import ExperimentScenario, run_scenario
@@ -10,11 +14,13 @@ from flexfrag.experiments.sensitivity import (
 )
 
 __all__ = [
+    "BoundedOracleComparison",
     "ConfigurationObservation",
     "ExperimentResult",
     "ExperimentScenario",
     "SensitivityPoint",
     "SensitivityResult",
+    "compare_bounded_to_oracle",
     "run_experiment",
     "run_scenario",
     "run_weight_sweep",

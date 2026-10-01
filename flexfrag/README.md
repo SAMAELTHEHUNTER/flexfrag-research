@@ -202,6 +202,16 @@ still lacks the proposal's measured interference and fairness-debt terms.
 The CLI's `all` option omits this potentially expensive reference; request
 it explicitly with `--policy milp`.
 
+For a small admitted `SimulationState`, call
+`compare_bounded_to_oracle(state, demands, objective_parameters)` from
+`flexfrag.experiments` to record the bounded decision, the MILP decision,
+their values under the same objective, the absolute gap, and both search
+counts. `max_decisions` (default 1000) limits exhaustive enumeration;
+exceeding it raises an error instead of reporting a partial oracle. This
+comparison uses the bounded policy without extra residence or overdue-wait
+restrictions. It measures one scheduling state, so it does not establish a
+cluster-scale runtime or whole-run performance bound.
+
 ### Objective sensitivity and ablation
 
 Run a one-factor sweep with the same workload, arrivals and observation
