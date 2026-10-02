@@ -257,6 +257,19 @@ does not apply the separate Pareto rule to its selected candidates; it does
 not interpolate rates or establish that excluded configurations are inferior
 under the full fragmentation-aware objective.
 
+### Batch-preserving rescaling contract
+
+Set `preserve_effective_batch: true` on a job when its supplied
+configurations must preserve the same global batch across replica and
+gradient-accumulation changes. Validation requires each configuration's
+declared `global_batch_size` to equal
+`local_batch_size * replicas * (accumulation_steps + 1)`, and all its
+configurations to declare the same global batch. Here
+`accumulation_steps: 0` means one microbatch per optimizer step; `1` means
+two. The flag defaults to `false` for existing scenarios. This validates
+configuration metadata; actual iteration-safe rescaling, optimizer state,
+and sample processing order require an executor and remain future work.
+
 With `max_pending_wait_s`, the engine schedules a pending-wait boundary and
 the policy gives priority to serving overdue jobs. It can preempt one running
 allocation to make room. `bounded_min_residence_s` (default 0) delays

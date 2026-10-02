@@ -204,6 +204,11 @@
       "title": "Fairness Weight",
       "type": "number"
     },
+    "preserve_effective_batch": {
+      "default": false,
+      "title": "Preserve Effective Batch",
+      "type": "boolean"
+    },
     "interference_class": {
       "anyOf": [
         {

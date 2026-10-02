@@ -59,6 +59,53 @@ def test_configuration_resource_totals() -> None:
     assert configuration.total_cpu_millicores == 8000
     assert configuration.total_memory_mib == 32768
     assert configuration.total_gpu_milli == 2000
+    assert configuration.effective_batch_size == 256
+
+
+def test_batch_preserving_job_accepts_replica_and_accumulation_changes() -> None:
+    first = make_configuration("one-replica")
+    second = make_configuration("two-replica", replicas=2).model_copy(
+        update={"global_batch_size": 128, "local_batch_size": 64}
+    )
+    accumulated = make_configuration("accumulated").model_copy(
+        update={
+            "global_batch_size": 128,
+            "local_batch_size": 64,
+            "accumulation_steps": 1,
+        }
+    )
+    job = make_job(configurations=(first, second, accumulated))
+    values = job.model_dump()
+    values["preserve_effective_batch"] = True
+    preserved = JobSpec.model_validate(values)
+
+    assert [
+        config.effective_batch_size for config in preserved.configurations
+    ] == [128, 128, 128]
+    assert JobSpec.model_validate_json(preserved.model_dump_json()) == preserved
+
+
+@pytest.mark.parametrize(
+    ("local_batch", "global_batch"),
+    [(128, 128), (64, 256)],
+)
+def test_batch_preserving_job_rejects_mismatch(
+    local_batch: int,
+    global_batch: int,
+) -> None:
+    first = make_configuration("one-replica")
+    second = make_configuration("two-replica", replicas=2).model_copy(
+        update={
+            "local_batch_size": local_batch,
+            "global_batch_size": global_batch,
+        }
+    )
+    values = make_job(configurations=(first, second)).model_dump()
+    values["preserve_effective_batch"] = True
+    with pytest.raises(
+        ValidationError, match="one effective global batch size"
+    ):
+        JobSpec.model_validate(values)
 
 
 def test_job_supports_heterogeneous_configurations() -> None:

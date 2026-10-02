@@ -57,6 +57,13 @@ class JobConfiguration(ContractModel):
     def total_gpu_milli(self) -> int:
         return self.gpu_milli_per_replica * self.replicas
 
+    @property
+    def effective_batch_size(self) -> int:
+        """Samples per optimizer step with zero-based accumulation steps."""
+        return self.local_batch_size * self.replicas * (
+            self.accumulation_steps + 1
+        )
+
 
 class JobSpec(ContractModel):
     """One submitted workload with multiple valid configurations."""
@@ -69,6 +76,7 @@ class JobSpec(ContractModel):
     max_replicas: int = Field(default=1, ge=1)
     priority: int = Field(default=0, ge=0)
     fairness_weight: float = Field(default=1.0, gt=0)
+    preserve_effective_batch: bool = False
     interference_class: Identifier | None = None
     deadline_s: float | None = Field(default=None, gt=0)
     configurations: Annotated[
@@ -103,6 +111,18 @@ class JobSpec(ContractModel):
                     f"configuration {configuration.configuration_id!r} "
                     "has replicas outside the job limits"
                 )
+
+        if self.preserve_effective_batch:
+            expected_batch = self.configurations[0].global_batch_size
+            for configuration in self.configurations:
+                if (
+                    configuration.global_batch_size != expected_batch
+                    or configuration.effective_batch_size != expected_batch
+                ):
+                    raise ValueError(
+                        "batch-preserving job configurations must share "
+                        "one effective global batch size"
+                    )
 
         if (
             self.deadline_s is not None
