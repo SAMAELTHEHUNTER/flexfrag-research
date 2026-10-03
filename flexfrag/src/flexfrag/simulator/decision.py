@@ -97,6 +97,34 @@ def validate_decision_against_state(
         for job_id, job_state in states_by_id.items()
         if job_state.status == "running"
     }
+    previous_by_job = {
+        allocation.job_id: allocation
+        for allocation in state.active_allocations
+    }
+    next_by_job = {
+        allocation.job_id: allocation
+        for allocation in decision.allocations
+    }
+    for job_id in running_job_ids:
+        job = jobs_by_id[job_id]
+        if not job.preserve_effective_batch:
+            continue
+        previous = previous_by_job[job_id]
+        current = next_by_job.get(job_id)
+        changed = (
+            current is None
+            or current.configuration_id != previous.configuration_id
+            or current.placements != previous.placements
+        )
+        if (
+            changed
+            and states_by_id[job_id].safe_iteration_time_s
+            != state.timestamp_s
+        ):
+            raise DecisionValidationError(
+                f"job {job_id!r} requires a safe iteration event "
+                "before preemption or reconfiguration"
+            )
     pending_state_job_ids = {
         job_id
         for job_id, job_state in states_by_id.items()

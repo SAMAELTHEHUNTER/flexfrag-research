@@ -93,6 +93,7 @@ def advance_progress(
                     completed_steps=float(job.total_steps),
                     last_transition_time_s=state.timestamp_s,
                     transition_end_time_s=None,
+                    safe_iteration_time_s=None,
                 )
             )
             continue
@@ -121,6 +122,7 @@ def advance_progress(
                     ),
                     last_transition_time_s=completion_time_s,
                     transition_end_time_s=None,
+                    safe_iteration_time_s=None,
                 )
             )
             continue

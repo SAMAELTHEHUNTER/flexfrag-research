@@ -69,12 +69,23 @@ def enumerate_feasible_decisions(
         job_choices: list[tuple[str, Allocation | None]] = []
 
         if status == "running":
-            job_choices.append(("preempt", None))
             if previous is None:
                 raise ValueError("running job has no allocation")
+            safe_to_change = (
+                not job.preserve_effective_batch
+                or states_by_id[job.job_id].safe_iteration_time_s
+                == scheduling_round.timestamp_s
+            )
+            if safe_to_change:
+                job_choices.append(("preempt", None))
             job_choices.append(("allocate", previous))
         else:
+            safe_to_change = True
             job_choices.append(("pending", None))
+
+        if not safe_to_change:
+            choices.append(job_choices)
+            continue
 
         for configuration in job.configurations:
             placements = enumerate_feasible_placements(

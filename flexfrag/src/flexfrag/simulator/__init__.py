@@ -26,6 +26,7 @@ from flexfrag.simulator.event_queue import (
 from flexfrag.simulator.events import (
     ExperimentEndEvent,
     JobSubmissionEvent,
+    SafeIterationEvent,
     SchedulingTickEvent,
     SimulationEvent,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "ExperimentEndEvent",
     "JobAdmissionError",
     "JobSubmissionEvent",
+    "SafeIterationEvent",
     "ProgressAdvanceError",
     "SimulationBoundaryRecord",
     "SchedulingTickEvent",

@@ -36,6 +36,14 @@ class SchedulingTickEvent(SimulationEvent):
     kind: Literal["scheduling_tick"] = "scheduling_tick"
 
 
+class SafeIterationEvent(SimulationEvent):
+    """Attest that a running job reached an optimizer-step boundary."""
+
+    kind: Literal["safe_iteration"] = "safe_iteration"
+    job_id: Identifier
+    completed_steps: int = Field(ge=0)
+
+
 class ExperimentEndEvent(SimulationEvent):
     """Record the final state without scheduling beyond the horizon."""
 

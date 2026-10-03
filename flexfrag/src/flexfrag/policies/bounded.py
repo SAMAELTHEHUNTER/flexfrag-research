@@ -175,6 +175,12 @@ class BoundedCandidatePolicy:
         def can_reconfigure(job_id: str) -> bool:
             current = states_by_id[job_id]
             if (
+                jobs_by_id[job_id].preserve_effective_batch
+                and current.safe_iteration_time_s
+                != scheduling_round.timestamp_s
+            ):
+                return False
+            if (
                 current.transition_end_time_s is not None
                 and current.transition_end_time_s > scheduling_round.timestamp_s
             ):
@@ -409,6 +415,11 @@ class BoundedCandidatePolicy:
                 for previous in allocations:
                     if (
                         previous.job_id not in originally_running
+                        or (
+                            jobs_by_id[previous.job_id].preserve_effective_batch
+                            and states_by_id[previous.job_id].safe_iteration_time_s
+                            != scheduling_round.timestamp_s
+                        )
                         or evaluations >= self._max_objective_evaluations
                         or probes >= self._max_placement_probes
                         or time_expired()

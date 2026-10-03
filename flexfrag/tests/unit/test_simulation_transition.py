@@ -12,8 +12,11 @@ from flexfrag.contracts import (
     SchedulingRound,
 )
 from flexfrag.policies import NoOpPolicy
+from flexfrag.policies.decisions import enumerate_feasible_decisions
 from flexfrag.simulator import (
     DecisionValidationError,
+    EventProcessingError,
+    SafeIterationEvent,
     SimulationState,
     apply_decision,
 )
@@ -139,6 +142,91 @@ def make_running_state(
         ),
         active_allocations=(active_allocation,),
     )
+
+
+def make_batch_preserving_running_state() -> SimulationState:
+    values = make_running_state().model_dump()
+    values["jobs"][0]["preserve_effective_batch"] = True
+    values["jobs"][0]["configurations"][1]["global_batch_size"] = 32
+    values["jobs"][0]["configurations"][1]["local_batch_size"] = 32
+    return SimulationState.model_validate(values)
+
+
+def test_safe_iteration_event_controls_running_reconfiguration() -> None:
+    state = make_batch_preserving_running_state()
+    replacement = make_allocation(configuration_id="cpu-2")
+
+    def change(current: SimulationState) -> SchedulingDecision:
+        return SchedulingDecision(
+            decision_id="change",
+            round_id=current.round_id,
+            timestamp_s=current.timestamp_s,
+            allocations=(replacement,),
+        )
+
+    with pytest.raises(DecisionValidationError, match="safe iteration"):
+        apply_decision(state, change(state))
+    preempt = SchedulingDecision(
+        decision_id="preempt",
+        round_id=state.round_id,
+        timestamp_s=state.timestamp_s,
+        preempt_job_ids=("job-1",),
+    )
+    with pytest.raises(DecisionValidationError, match="safe iteration"):
+        apply_decision(state, preempt)
+    assert all(
+        decision.allocations == state.active_allocations
+        for decision in enumerate_feasible_decisions(state.to_scheduling_round())
+    )
+
+    engine = SimulationEngine(
+        state,
+        events=(
+            SafeIterationEvent(
+                event_id="step-1",
+                timestamp_s=60.2,
+                sequence=0,
+                job_id="job-1",
+                completed_steps=1,
+            ),
+        ),
+        policy=NoOpPolicy(),
+    )
+    engine.process_next_boundary()
+    ready = engine.state
+    assert ready.job_state_by_id("job-1").completed_steps == pytest.approx(1.0)
+    assert ready.job_state_by_id("job-1").safe_iteration_time_s == 60.2
+    assert any(
+        decision.allocations != ready.active_allocations
+        for decision in enumerate_feasible_decisions(ready.to_scheduling_round())
+    )
+    changed = apply_decision(ready, change(ready))
+    assert changed.job_state_by_id("job-1").safe_iteration_time_s is None
+    assert changed.job_state_by_id("job-1").completed_steps == pytest.approx(1.0)
+
+    engine.process_next_boundary()
+    assert engine.state.job_state_by_id("job-1").status == "completed"
+    assert engine.state.job_state_by_id("job-1").safe_iteration_time_s is None
+
+
+def test_safe_iteration_event_rejects_fractional_progress() -> None:
+    engine = SimulationEngine(
+        make_batch_preserving_running_state(),
+        events=(
+            SafeIterationEvent(
+                event_id="wrong-step",
+                timestamp_s=60.1,
+                sequence=0,
+                job_id="job-1",
+                completed_steps=1,
+            ),
+        ),
+    )
+    with pytest.raises(EventProcessingError, match="does not match progress"):
+        engine.process_next_boundary()
+    assert engine.now_s == 60.0
+    assert engine.history == ()
+    assert engine.pending_events[0].event_id == "wrong-step"
 
 
 def test_start_pending_job_creates_running_snapshot() -> None:

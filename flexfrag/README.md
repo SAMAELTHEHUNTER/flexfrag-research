@@ -270,6 +270,16 @@ two. The flag defaults to `false` for existing scenarios. This validates
 configuration metadata; actual iteration-safe rescaling, optimizer state,
 and sample processing order require an executor and remain future work.
 
+For direct simulator runs, a job with this flag also requires an explicit
+`SafeIterationEvent` before changing or preempting its running allocation.
+The event carries `job_id` and the integer `completed_steps` reported at
+its simulation timestamp. The engine checks that count against its progress,
+then makes the signal valid only at that timestamp. Exhaustive and bounded
+policies retain the allocation until a matching signal arrives; applying an
+unsafe decision directly raises `DecisionValidationError`. These events
+represent externally attested safe points. The simulator cannot verify that
+a real trainer has checkpointed optimizer state or preserved sample order.
+
 With `max_pending_wait_s`, the engine schedules a pending-wait boundary and
 the policy gives priority to serving overdue jobs. It can preempt one running
 allocation to make room. `bounded_min_residence_s` (default 0) delays

@@ -19,6 +19,7 @@ from flexfrag.simulator.event_queue import EventQueue
 from flexfrag.simulator.events import (
     ExperimentEndEvent,
     JobSubmissionEvent,
+    SafeIterationEvent,
     SchedulingTickEvent,
     SimulationEvent,
 )
@@ -315,6 +316,32 @@ class SimulationEngine:
     ) -> SimulationState:
         if isinstance(event, JobSubmissionEvent):
             return apply_job_submission(state, event)
+        if isinstance(event, SafeIterationEvent):
+            try:
+                job_state = state.job_state_by_id(event.job_id)
+            except KeyError as error:
+                raise EventProcessingError(str(error)) from error
+            if job_state.status != "running":
+                raise EventProcessingError("safe iteration requires a running job")
+            if (
+                job_state.transition_end_time_s is not None
+                and job_state.transition_end_time_s > state.timestamp_s
+            ):
+                raise EventProcessingError("job is still transitioning")
+            if not math.isclose(
+                job_state.completed_steps,
+                event.completed_steps,
+                rel_tol=0.0,
+                abs_tol=1e-9,
+            ):
+                raise EventProcessingError(
+                    "safe iteration step count does not match progress"
+                )
+            values = state.model_dump()
+            for current in values["job_states"]:
+                if current["job_id"] == event.job_id:
+                    current["safe_iteration_time_s"] = state.timestamp_s
+            return SimulationState.model_validate(values)
         if isinstance(event, SchedulingTickEvent | ExperimentEndEvent):
             return state
 

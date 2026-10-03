@@ -72,6 +72,8 @@ def _updated_runtime_state(
     if clear_observations:
         values["observed_throughput_steps_per_second"] = None
         values["observed_goodput_samples_per_second"] = None
+    if record_transition:
+        values["safe_iteration_time_s"] = None
     return JobRuntimeState.model_validate(values)
 
 
