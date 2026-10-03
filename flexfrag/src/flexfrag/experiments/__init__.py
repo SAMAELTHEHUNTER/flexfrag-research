@@ -27,6 +27,12 @@ from flexfrag.experiments.sensitivity import (
     SensitivityResult,
     run_weight_sweep,
 )
+from flexfrag.experiments.timing_validation import (
+    DistributedTimingValidationPoint,
+    DistributedTimingValidationSummary,
+    PlacementRateObservation,
+    validate_distributed_timing_against_holdout,
+)
 from flexfrag.experiments.topology_validation import (
     RackSpanValidationPoint,
     RackSpanValidationSummary,
@@ -38,6 +44,8 @@ __all__ = [
     "BoundedOracleComparison",
     "ConfigurationObservation",
     "DistributedStepObservation",
+    "DistributedTimingValidationPoint",
+    "DistributedTimingValidationSummary",
     "ExperimentResult",
     "ExperimentScenario",
     "FragmentationValidationPoint",
@@ -45,6 +53,7 @@ __all__ = [
     "GPUPairObservation",
     "GPUPairRateEstimate",
     "PruningComparison",
+    "PlacementRateObservation",
     "RackSpanObservation",
     "RackSpanValidationPoint",
     "RackSpanValidationSummary",
@@ -57,6 +66,7 @@ __all__ = [
     "run_weight_sweep",
     "summarize_gpu_pair_observations",
     "validate_fragmentation_against_holdout",
+    "validate_distributed_timing_against_holdout",
     "validate_rack_span_rates_against_holdout",
     "validate_rack_span_transfer_against_holdout",
 ]

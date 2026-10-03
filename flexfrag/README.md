@@ -164,6 +164,14 @@ rate. The additive timing formula assumes compute and collective portions
 do not overlap. Supply measured portions that follow this definition; this
 package does not collect them or validate their physical provenance.
 
+`validate_distributed_timing_against_holdout(job, cluster, training, holdout)`
+calibrates those timings from training runs and compares their predicted
+throughput and goodput against separately supplied `PlacementRateObservation`
+measurements on the same exact node/GPU placement. It requires distinct
+observation IDs and reports absolute errors per holdout record and their
+means. It does not validate whether the measurement sources are genuinely
+independent, or establish accuracy without real runs.
+
 For measured same-device sharing, `gpu_pair_observations` accepts exact
 ordered job/configuration pairs (the first job ID sorts before the second),
 GPU type, a source ID, and each job's observed throughput and goodput. The
