@@ -5,7 +5,8 @@ from collections.abc import Sequence
 
 from pydantic import Field
 
-from flexfrag.contracts import ContractModel, Identifier, JobSpec
+from flexfrag.contracts import ClusterSpec, ContractModel, Identifier, JobSpec
+from flexfrag.contracts.cluster import rack_group_key
 from flexfrag.experiments.profiles import (
     RackSpanObservation,
     calibrate_rack_span_rates,
@@ -20,6 +21,7 @@ class RackSpanValidationPoint(ContractModel):
     job_id: Identifier
     configuration_id: Identifier
     distinct_racks: int = Field(ge=1)
+    node_ids: tuple[Identifier, ...] = ()
     predicted_throughput_steps_per_second: float = Field(ge=0)
     observed_throughput_steps_per_second: float = Field(ge=0)
     predicted_goodput_samples_per_second: float = Field(ge=0)
@@ -34,6 +36,7 @@ class RackSpanValidationSummary(ContractModel):
     training_observation_count: int = Field(ge=1)
     holdout_observation_count: int = Field(ge=1)
     points: tuple[RackSpanValidationPoint, ...]
+    distinct_placement_transfer: bool = False
     mean_absolute_throughput_error: float = Field(ge=0)
     mean_absolute_goodput_error: float = Field(ge=0)
 
@@ -85,6 +88,7 @@ def validate_rack_span_rates_against_holdout(
             job_id=observation.job_id,
             configuration_id=observation.configuration_id,
             distinct_racks=observation.distinct_racks,
+            node_ids=observation.node_ids,
             predicted_throughput_steps_per_second=(
                 estimate.throughput_steps_per_second
             ),
@@ -121,3 +125,53 @@ def validate_rack_span_rates_against_holdout(
         mean_absolute_throughput_error=mean_throughput,
         mean_absolute_goodput_error=mean_goodput,
     )
+
+
+def validate_rack_span_transfer_against_holdout(
+    cluster: ClusterSpec,
+    job: JobSpec,
+    training: Sequence[RackSpanObservation],
+    holdout: Sequence[RackSpanObservation],
+) -> RackSpanValidationSummary:
+    """Measure rack-count prediction error on different node placements.
+
+    Every record must identify the replica nodes. Training and holdout
+    placements for a configuration and rack count must be distinct, even
+    when replica order differs. This checks supplied observations only.
+    """
+    for observation in (*training, *holdout):
+        configuration = job.configuration_by_id(observation.configuration_id)
+        if observation.job_id != job.job_id:
+            raise ValueError("rack-span observation belongs to another job")
+        if len(observation.node_ids) != configuration.replicas:
+            raise ValueError("transfer validation requires one node per replica")
+        try:
+            racks = {
+                rack_group_key(cluster.node_by_id(node_id))
+                for node_id in observation.node_ids
+            }
+        except KeyError as error:
+            raise ValueError(
+                "transfer observation references an unknown node"
+            ) from error
+        if len(racks) != observation.distinct_racks:
+            raise ValueError(
+                "transfer observation node IDs disagree with rack count"
+            )
+
+    training_placements = {
+        (item.configuration_id, item.distinct_racks, tuple(sorted(item.node_ids)))
+        for item in training
+    }
+    if any(
+        (item.configuration_id, item.distinct_racks, tuple(sorted(item.node_ids)))
+        in training_placements
+        for item in holdout
+    ):
+        raise ValueError("holdout node placement must differ from training")
+
+    summary = validate_rack_span_rates_against_holdout(job, training, holdout)
+    return RackSpanValidationSummary.model_validate({
+        **summary.model_dump(),
+        "distinct_placement_transfer": True,
+    })

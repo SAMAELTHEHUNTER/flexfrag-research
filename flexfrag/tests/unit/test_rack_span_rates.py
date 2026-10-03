@@ -109,6 +109,21 @@ def test_invalid_rack_span_observations_fail_validation() -> None:
         ExperimentScenario.model_validate(values)
 
 
+def test_scenario_checks_identified_observation_nodes() -> None:
+    scenario = scenario_with_rack_measurements()
+    values = scenario.model_dump()
+    values["rack_span_observations"][1]["node_ids"] = (
+        "node-1", "node-3"
+    )
+    assert ExperimentScenario.model_validate(values).rack_span_observations[1].node_ids
+
+    values["rack_span_observations"][1]["node_ids"] = (
+        "node-1", "node-2"
+    )
+    with pytest.raises(ValidationError, match="disagree with rack count"):
+        ExperimentScenario.model_validate(values)
+
+
 def test_unmeasured_span_retains_supplied_rate() -> None:
     scenario = scenario_with_rack_measurements()
     config = run_scenario(scenario, "reference").final_state.jobs[0].configurations[0]

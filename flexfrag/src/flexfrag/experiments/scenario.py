@@ -148,6 +148,27 @@ class ExperimentScenario(ContractModel):
                 raise ValueError(
                     "rack-span observation exceeds cluster rack count"
                 )
+            if span_observation.node_ids:
+                configuration = submission_jobs[
+                    span_observation.job_id
+                ].configuration_by_id(span_observation.configuration_id)
+                if len(span_observation.node_ids) != configuration.replicas:
+                    raise ValueError(
+                        "rack-span observation requires one node per replica"
+                    )
+                try:
+                    observed_racks = {
+                        rack_group_key(self.initial_state.cluster.node_by_id(node_id))
+                        for node_id in span_observation.node_ids
+                    }
+                except KeyError as error:
+                    raise ValueError(
+                        "rack-span observation references an unknown node"
+                    ) from error
+                if len(observed_racks) != span_observation.distinct_racks:
+                    raise ValueError(
+                        "rack-span observation node IDs disagree with rack count"
+                    )
             span_by_job.setdefault(span_observation.job_id, []).append(
                 span_observation
             )

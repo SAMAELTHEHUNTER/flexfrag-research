@@ -136,6 +136,15 @@ validation. This checks repeat measurements of a rack count; it cannot
 establish whether those rates transfer to different node placements without
 placement-identifying measurements.
 
+Set `node_ids` on each rack-span observation to record one node per replica.
+The scenario checks that those nodes exist and match the declared rack count.
+`validate_rack_span_transfer_against_holdout(cluster, job, training, holdout)`
+requires identified placements and rejects holdout placements that duplicate
+a training placement, even when replica order differs. It reports error for
+the same configuration and rack count across different node placements.
+The split and measurement provenance remain the experimenter's responsibility;
+synthetic tests are not evidence of accuracy on a physical network.
+
 For measured same-device sharing, `gpu_pair_observations` accepts exact
 ordered job/configuration pairs (the first job ID sorts before the second),
 GPU type, a source ID, and each job's observed throughput and goodput. The

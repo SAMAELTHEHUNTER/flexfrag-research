@@ -33,6 +33,7 @@ class RackSpanObservation(ContractModel):
     job_id: Identifier
     configuration_id: Identifier
     distinct_racks: int = Field(ge=1)
+    node_ids: tuple[Identifier, ...] = ()
     throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
     goodput_samples_per_second: float = Field(ge=0, allow_inf_nan=False)
 

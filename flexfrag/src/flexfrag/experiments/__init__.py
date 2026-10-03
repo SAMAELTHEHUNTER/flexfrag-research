@@ -30,6 +30,7 @@ from flexfrag.experiments.topology_validation import (
     RackSpanValidationPoint,
     RackSpanValidationSummary,
     validate_rack_span_rates_against_holdout,
+    validate_rack_span_transfer_against_holdout,
 )
 
 __all__ = [
@@ -55,4 +56,5 @@ __all__ = [
     "summarize_gpu_pair_observations",
     "validate_fragmentation_against_holdout",
     "validate_rack_span_rates_against_holdout",
+    "validate_rack_span_transfer_against_holdout",
 ]
