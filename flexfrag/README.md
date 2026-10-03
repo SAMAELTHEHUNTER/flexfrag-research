@@ -69,6 +69,28 @@ policy is a sanity baseline; it intentionally does not schedule pending jobs.
 These examples use supplied performance estimates, not measured GPU profiles,
 and do not establish a research performance improvement.
 
+For a self-contained comparison over several scenarios and policies, run:
+
+```bash
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -v "$PWD:/workspace/flexfrag-research" \
+  -w /workspace/flexfrag-research/flexfrag \
+  flexfrag/core:0.1.0 \
+  bash -lc 'PYTHONPATH=src python -m flexfrag.cli.compare \
+    examples/tiny-gpu.yaml examples/heterogeneous-two-jobs.yaml \
+    --policies reference bounded fifo best_fit noop \
+    --baseline fifo \
+    --output /workspace/flexfrag-research/results/comparison.json'
+```
+
+The JSON keeps each validated scenario and complete policy result together.
+It reports policy-minus-baseline deltas within each scenario and never pools
+different workloads into an unexplained average. Mean job completion time
+is compared only if both policies completed the same nonempty set of jobs.
+Scheduler runtime is measured wall time, so repeated runs are needed to
+interpret its variability. These supplied-rate examples are pipeline checks.
+
 `--policy best_fit` keeps running placements, admits pending jobs in submission
 order with backfilling, then prefers decisions with less free GPU capacity on
 the devices used by newly admitted jobs. Remaining node CPU and memory break

@@ -1,6 +1,12 @@
 """Reproducible small-instance simulation runs."""
 
 from flexfrag.contracts import GPUPairRateEstimate
+from flexfrag.experiments.comparison import (
+    ComparisonSuite,
+    PairedPolicyDelta,
+    ScenarioComparison,
+    run_comparison_suite,
+)
 from flexfrag.experiments.fragmentation_validation import (
     FragmentationValidationPoint,
     FragmentationValidationSummary,
@@ -43,6 +49,7 @@ from flexfrag.experiments.topology_validation import (
 __all__ = [
     "BoundedOracleComparison",
     "ConfigurationObservation",
+    "ComparisonSuite",
     "DistributedStepObservation",
     "DistributedTimingValidationPoint",
     "DistributedTimingValidationSummary",
@@ -54,14 +61,17 @@ __all__ = [
     "GPUPairRateEstimate",
     "PruningComparison",
     "PlacementRateObservation",
+    "PairedPolicyDelta",
     "RackSpanObservation",
     "RackSpanValidationPoint",
     "RackSpanValidationSummary",
     "SensitivityPoint",
+    "ScenarioComparison",
     "SensitivityResult",
     "compare_bounded_to_oracle",
     "compare_pareto_pruning",
     "run_experiment",
+    "run_comparison_suite",
     "run_scenario",
     "run_weight_sweep",
     "summarize_gpu_pair_observations",
