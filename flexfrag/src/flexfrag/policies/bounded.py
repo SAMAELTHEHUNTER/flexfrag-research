@@ -25,6 +25,7 @@ from flexfrag.policies.objective import (
 )
 from flexfrag.policies.pareto import pareto_configurations
 from flexfrag.simulator.state import SimulationState
+from flexfrag.simulator.topology import predicted_placement_rates
 
 
 class BoundedCandidatePolicy:
@@ -521,18 +522,17 @@ class BoundedCandidatePolicy:
             )
             for index, (node_id, device_id) in enumerate(targets)
         )
+        throughput, goodput = predicted_placement_rates(
+            scheduling_round.cluster, configuration, placements
+        )
         return Allocation(
             allocation_id=allocation_id,
             job_id=job_id,
             configuration_id=configuration.configuration_id,
             timestamp_s=scheduling_round.timestamp_s,
             placements=placements,
-            expected_throughput_steps_per_second=(
-                configuration.predicted_throughput_steps_per_second
-            ),
-            expected_goodput_samples_per_second=(
-                configuration.predicted_goodput_samples_per_second
-            ),
+            expected_throughput_steps_per_second=throughput,
+            expected_goodput_samples_per_second=goodput,
             restart_cost_s=self._restart_cost_s,
             migration_cost_s=self._migration_cost_s,
         )

@@ -11,6 +11,16 @@ from flexfrag.contracts.cluster import (
 )
 
 
+class RackSpanRateEstimate(ContractModel):
+    """Measured aggregate training rate for a specific rack count."""
+
+    distinct_racks: int = Field(ge=1)
+    throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
+    goodput_samples_per_second: float = Field(ge=0, allow_inf_nan=False)
+    observation_count: int = Field(ge=1)
+    sources: Annotated[tuple[Identifier, ...], Field(min_length=1)]
+
+
 class JobConfiguration(ContractModel):
     """One valid resource and performance configuration for a job."""
 
@@ -27,6 +37,7 @@ class JobConfiguration(ContractModel):
     accumulation_steps: int = Field(default=0, ge=0)
     predicted_throughput_steps_per_second: float = Field(ge=0)
     predicted_goodput_samples_per_second: float = Field(ge=0)
+    rack_span_rates: tuple[RackSpanRateEstimate, ...] = ()
     prediction_uncertainty: float = Field(default=0.0, ge=0)
     interference_sensitivity: float = Field(default=0.0, ge=0)
     energy_joules_per_step: float | None = Field(default=None, ge=0)
@@ -34,6 +45,15 @@ class JobConfiguration(ContractModel):
 
     @model_validator(mode="after")
     def validate_gpu_request(self) -> JobConfiguration:
+        spans = [item.distinct_racks for item in self.rack_span_rates]
+        if len(spans) != len(set(spans)):
+            raise ValueError("duplicate rack-span rate estimates")
+        if any(span > self.replicas for span in spans):
+            raise ValueError("rack-span rate exceeds replica count")
+        if self.max_distinct_racks is not None and any(
+            span > self.max_distinct_racks for span in spans
+        ):
+            raise ValueError("rack-span rate exceeds maximum distinct racks")
         if self.gpu_milli_per_replica == 0 and self.gpu_memory_mib_per_replica:
             raise ValueError("CPU-only configuration cannot request GPU memory")
         if self.gpu_milli_per_replica == 0 and self.gpu_type is not None:

@@ -145,6 +145,14 @@
           },
           "title": "Attributes",
           "type": "object"
+        },
+        "rack_span_rates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RackSpanRateEstimate"
+          },
+          "title": "Rack Span Rates",
+          "type": "array"
         }
       },
       "required": [
@@ -288,6 +296,56 @@
         "configurations"
       ],
       "title": "JobSpec",
+      "type": "object"
+    },
+    "RackSpanRateEstimate": {
+      "additionalProperties": false,
+      "description": "Measured aggregate training rate for a specific rack count.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "distinct_racks": {
+          "minimum": 1,
+          "title": "Distinct Racks",
+          "type": "integer"
+        },
+        "throughput_steps_per_second": {
+          "minimum": 0,
+          "title": "Throughput Steps Per Second",
+          "type": "number"
+        },
+        "goodput_samples_per_second": {
+          "minimum": 0,
+          "title": "Goodput Samples Per Second",
+          "type": "number"
+        },
+        "observation_count": {
+          "minimum": 1,
+          "title": "Observation Count",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "distinct_racks",
+        "throughput_steps_per_second",
+        "goodput_samples_per_second",
+        "observation_count",
+        "sources"
+      ],
+      "title": "RackSpanRateEstimate",
       "type": "object"
     }
   },

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from flexfrag.simulator.state import SimulationState
+from flexfrag.simulator.topology import predicted_placement_rates
 
 
 def _training(state: SimulationState, job_id: str) -> bool:
@@ -22,6 +23,14 @@ def effective_rates(state: SimulationState, job_id: str) -> tuple[float, float]:
     job_state = state.job_state_by_id(job_id)
     throughput = allocation.expected_throughput_steps_per_second
     goodput = allocation.expected_goodput_samples_per_second
+    configuration = state.job_by_id(job_id).configuration_by_id(
+        allocation.configuration_id
+    )
+    if configuration.rack_span_rates:
+        throughput, goodput = predicted_placement_rates(
+            state.cluster, configuration, allocation.placements,
+            fallback=(throughput, goodput),
+        )
 
     if len(allocation.placements) == 1 and state.gpu_pair_rates:
         placement = allocation.placements[0]

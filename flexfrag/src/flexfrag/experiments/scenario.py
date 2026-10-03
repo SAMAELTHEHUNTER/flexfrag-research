@@ -5,12 +5,15 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from flexfrag.contracts import ContractModel, Identifier, JobSpec
+from flexfrag.contracts.cluster import rack_group_key
 from flexfrag.experiments.interference import (
     GPUPairObservation,
     summarize_gpu_pair_observations,
 )
 from flexfrag.experiments.profiles import (
     ConfigurationObservation,
+    RackSpanObservation,
+    calibrate_rack_span_rates,
     calibrate_submitted_job,
 )
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
@@ -35,6 +38,7 @@ class ExperimentScenario(ContractModel):
     initial_state: SimulationState
     submissions: tuple[JobSubmissionEvent, ...] = ()
     profiles: tuple[ConfigurationObservation, ...] = ()
+    rack_span_observations: tuple[RackSpanObservation, ...] = ()
     gpu_pair_observations: tuple[GPUPairObservation, ...] = ()
     demands: tuple[FragmentationDemand, ...] = ()
     historical_demand_jobs: tuple[JobSpec, ...] = ()
@@ -127,10 +131,33 @@ class ExperimentScenario(ContractModel):
         for job_id, observations in by_job.items():
             calibrate_submitted_job(submission_jobs[job_id], observations)
 
+        span_ids = [item.observation_id for item in self.rack_span_observations]
+        if len(span_ids) != len(set(span_ids)) or set(span_ids) & set(
+            observation_ids
+        ):
+            raise ValueError("rack-span observation IDs must be unique")
+        span_by_job: dict[str, list[RackSpanObservation]] = {}
+        for span_observation in self.rack_span_observations:
+            if span_observation.job_id not in submission_jobs:
+                raise ValueError(
+                    "rack-span observations must reference submitted jobs"
+                )
+            if span_observation.distinct_racks > len({
+                rack_group_key(node) for node in self.initial_state.cluster.nodes
+            }):
+                raise ValueError(
+                    "rack-span observation exceeds cluster rack count"
+                )
+            span_by_job.setdefault(span_observation.job_id, []).append(
+                span_observation
+            )
+        for job_id, items in span_by_job.items():
+            calibrate_rack_span_rates(submission_jobs[job_id], items)
+
         pair_ids = [item.observation_id for item in self.gpu_pair_observations]
         if len(pair_ids) != len(set(pair_ids)):
             raise ValueError("GPU pair observation IDs must be unique")
-        if set(pair_ids) & set(observation_ids):
+        if set(pair_ids) & (set(observation_ids) | set(span_ids)):
             raise ValueError("profile and GPU pair observation IDs must differ")
         if self.gpu_pair_observations and self.initial_state.gpu_pair_rates:
             raise ValueError("GPU pair rates have two conflicting sources")
@@ -261,12 +288,20 @@ def run_scenario(
     profiles_by_job: dict[str, list[ConfigurationObservation]] = {}
     for observation in scenario.profiles:
         profiles_by_job.setdefault(observation.job_id, []).append(observation)
+    spans_by_job: dict[str, list[RackSpanObservation]] = {}
+    for span_observation in scenario.rack_span_observations:
+        spans_by_job.setdefault(span_observation.job_id, []).append(
+            span_observation
+        )
     submissions = tuple(
         JobSubmissionEvent.model_validate(
             {
                 **event.model_dump(),
-                "job": calibrate_submitted_job(
-                    event.job, profiles_by_job.get(event.job.job_id, ())
+                "job": calibrate_rack_span_rates(
+                    calibrate_submitted_job(
+                        event.job, profiles_by_job.get(event.job.job_id, ())
+                    ),
+                    spans_by_job.get(event.job.job_id, ()),
                 ),
             }
         )

@@ -23,6 +23,8 @@ def pareto_configurations(
             a.gpu_type != b.gpu_type
             or a.replicas != b.replicas
             or a.global_batch_size != b.global_batch_size
+            or a.max_distinct_racks != b.max_distinct_racks
+            or a.rack_span_rates != b.rack_span_rates
         ):
             return False
 

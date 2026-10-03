@@ -107,6 +107,27 @@ interpolate unmeasured GPU shares or CPU and memory settings, or verify that
 a source was measured on physical hardware. Keep measurement sources separate
 from evaluation traces.
 
+For measured rack-span performance, add `rack_span_observations` with an
+observation ID, source, submitted job and configuration IDs, `distinct_racks`,
+and aggregate throughput and goodput. Repeated observations of the same
+configuration and rack count are averaged. The measured rate applies to
+feasible placements with that rack count; spans without observations use the
+supplied configuration estimate. Missing rack IDs count as separate unknown
+racks. The rack-count grouping assumes comparable network behavior within
+each group. It does not measure slowest-worker or collective latency, and
+source labels do not verify physical measurements.
+
+```yaml
+rack_span_observations:
+  - observation_id: rack-run-1
+    source: measured-multi-node-run
+    job_id: job-1
+    configuration_id: two-replicas
+    distinct_racks: 2
+    throughput_steps_per_second: 3.0
+    goodput_samples_per_second: 96.0
+```
+
 For measured same-device sharing, `gpu_pair_observations` accepts exact
 ordered job/configuration pairs (the first job ID sorts before the second),
 GPU type, a source ID, and each job's observed throughput and goodput. The

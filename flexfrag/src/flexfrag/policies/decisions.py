@@ -13,6 +13,7 @@ from flexfrag.contracts.validation import (
     validate_active_allocations,
 )
 from flexfrag.policies.placements import enumerate_feasible_placements
+from flexfrag.simulator.topology import predicted_placement_rates
 
 
 def enumerate_feasible_decisions(
@@ -112,6 +113,10 @@ def enumerate_feasible_decisions(
                     candidate_id += "-"
                 existing_ids.add(candidate_id)
 
+                throughput, goodput = predicted_placement_rates(
+                    scheduling_round.cluster, configuration, placement
+                )
+
                 job_choices.append(
                     (
                         "allocate",
@@ -123,14 +128,8 @@ def enumerate_feasible_decisions(
                             ),
                             timestamp_s=scheduling_round.timestamp_s,
                             placements=placement,
-                            expected_throughput_steps_per_second=(
-                                configuration
-                                .predicted_throughput_steps_per_second
-                            ),
-                            expected_goodput_samples_per_second=(
-                                configuration
-                                .predicted_goodput_samples_per_second
-                            ),
+                            expected_throughput_steps_per_second=throughput,
+                            expected_goodput_samples_per_second=goodput,
                             restart_cost_s=restart_cost_s,
                             migration_cost_s=migration_cost_s,
                         ),
