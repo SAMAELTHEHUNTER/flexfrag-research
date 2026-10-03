@@ -25,6 +25,7 @@ def pareto_configurations(
             or a.global_batch_size != b.global_batch_size
             or a.max_distinct_racks != b.max_distinct_racks
             or a.rack_span_rates != b.rack_span_rates
+            or a.placement_timing_rates != b.placement_timing_rates
         ):
             return False
 

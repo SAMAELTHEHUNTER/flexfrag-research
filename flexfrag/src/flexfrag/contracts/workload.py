@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Annotated
 
 from pydantic import Field, model_validator
@@ -21,6 +22,44 @@ class RackSpanRateEstimate(ContractModel):
     sources: Annotated[tuple[Identifier, ...], Field(min_length=1)]
 
 
+class PlacementTimingRateEstimate(ContractModel):
+    """Measured slowest-worker and collective timing for exact devices."""
+
+    targets: Annotated[
+        tuple[tuple[Identifier, Identifier | None], ...],
+        Field(min_length=1),
+    ]
+    slowest_worker_step_s: float = Field(gt=0, allow_inf_nan=False)
+    collective_s: float = Field(ge=0, allow_inf_nan=False)
+    useful_samples_per_step: float = Field(ge=0, allow_inf_nan=False)
+    throughput_steps_per_second: float = Field(gt=0, allow_inf_nan=False)
+    goodput_samples_per_second: float = Field(ge=0, allow_inf_nan=False)
+    observation_count: int = Field(ge=1)
+    sources: Annotated[tuple[Identifier, ...], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def validate_timing(self) -> PlacementTimingRateEstimate:
+        ordered = tuple(sorted(
+            self.targets, key=lambda item: (item[0], item[1] or "")
+        ))
+        if self.targets != ordered:
+            raise ValueError("timing targets must be in canonical order")
+        duration = self.slowest_worker_step_s + self.collective_s
+        if not math.isfinite(duration):
+            raise ValueError("combined timing duration must be finite")
+        if not math.isclose(
+            self.throughput_steps_per_second, 1.0 / duration,
+            rel_tol=1e-9,
+        ) or not math.isclose(
+            self.goodput_samples_per_second,
+            self.useful_samples_per_step / duration,
+            rel_tol=1e-9,
+            abs_tol=1e-12,
+        ):
+            raise ValueError("timing rates must match measured step duration")
+        return self
+
+
 class JobConfiguration(ContractModel):
     """One valid resource and performance configuration for a job."""
 
@@ -38,6 +77,7 @@ class JobConfiguration(ContractModel):
     predicted_throughput_steps_per_second: float = Field(ge=0)
     predicted_goodput_samples_per_second: float = Field(ge=0)
     rack_span_rates: tuple[RackSpanRateEstimate, ...] = ()
+    placement_timing_rates: tuple[PlacementTimingRateEstimate, ...] = ()
     prediction_uncertainty: float = Field(default=0.0, ge=0)
     interference_sensitivity: float = Field(default=0.0, ge=0)
     energy_joules_per_step: float | None = Field(default=None, ge=0)
@@ -45,6 +85,16 @@ class JobConfiguration(ContractModel):
 
     @model_validator(mode="after")
     def validate_gpu_request(self) -> JobConfiguration:
+        targets = [item.targets for item in self.placement_timing_rates]
+        if len(targets) != len(set(targets)):
+            raise ValueError("duplicate placement timing rate estimates")
+        if any(len(target) != self.replicas for target in targets):
+            raise ValueError("placement timing must identify every replica")
+        if any(
+            item.useful_samples_per_step > self.global_batch_size
+            for item in self.placement_timing_rates
+        ):
+            raise ValueError("timing useful samples exceed global batch size")
         spans = [item.distinct_racks for item in self.rack_span_rates]
         if len(spans) != len(set(spans)):
             raise ValueError("duplicate rack-span rate estimates")

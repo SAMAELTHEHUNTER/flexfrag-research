@@ -16,6 +16,7 @@ from flexfrag.experiments.optimality import (
 )
 from flexfrag.experiments.profiles import (
     ConfigurationObservation,
+    DistributedStepObservation,
     RackSpanObservation,
 )
 from flexfrag.experiments.pruning import PruningComparison, compare_pareto_pruning
@@ -36,6 +37,7 @@ from flexfrag.experiments.topology_validation import (
 __all__ = [
     "BoundedOracleComparison",
     "ConfigurationObservation",
+    "DistributedStepObservation",
     "ExperimentResult",
     "ExperimentScenario",
     "FragmentationValidationPoint",

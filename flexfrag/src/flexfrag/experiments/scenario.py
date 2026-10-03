@@ -12,7 +12,9 @@ from flexfrag.experiments.interference import (
 )
 from flexfrag.experiments.profiles import (
     ConfigurationObservation,
+    DistributedStepObservation,
     RackSpanObservation,
+    calibrate_distributed_step_timings,
     calibrate_rack_span_rates,
     calibrate_submitted_job,
 )
@@ -39,6 +41,7 @@ class ExperimentScenario(ContractModel):
     submissions: tuple[JobSubmissionEvent, ...] = ()
     profiles: tuple[ConfigurationObservation, ...] = ()
     rack_span_observations: tuple[RackSpanObservation, ...] = ()
+    distributed_step_observations: tuple[DistributedStepObservation, ...] = ()
     gpu_pair_observations: tuple[GPUPairObservation, ...] = ()
     demands: tuple[FragmentationDemand, ...] = ()
     historical_demand_jobs: tuple[JobSpec, ...] = ()
@@ -175,10 +178,30 @@ class ExperimentScenario(ContractModel):
         for job_id, items in span_by_job.items():
             calibrate_rack_span_rates(submission_jobs[job_id], items)
 
+        timing_ids = [
+            timing.observation_id
+            for timing in self.distributed_step_observations
+        ]
+        if len(timing_ids) != len(set(timing_ids)) or set(timing_ids) & (
+            set(observation_ids) | set(span_ids)
+        ):
+            raise ValueError("distributed timing observation IDs must be unique")
+        timing_by_job: dict[str, list[DistributedStepObservation]] = {}
+        for timing in self.distributed_step_observations:
+            if timing.job_id not in submission_jobs:
+                raise ValueError("distributed timings must reference submitted jobs")
+            timing_by_job.setdefault(timing.job_id, []).append(timing)
+        for job_id, timings in timing_by_job.items():
+            calibrate_distributed_step_timings(
+                submission_jobs[job_id], self.initial_state.cluster, timings
+            )
+
         pair_ids = [item.observation_id for item in self.gpu_pair_observations]
         if len(pair_ids) != len(set(pair_ids)):
             raise ValueError("GPU pair observation IDs must be unique")
-        if set(pair_ids) & (set(observation_ids) | set(span_ids)):
+        if set(pair_ids) & (
+            set(observation_ids) | set(span_ids) | set(timing_ids)
+        ):
             raise ValueError("profile and GPU pair observation IDs must differ")
         if self.gpu_pair_observations and self.initial_state.gpu_pair_rates:
             raise ValueError("GPU pair rates have two conflicting sources")
@@ -314,15 +337,22 @@ def run_scenario(
         spans_by_job.setdefault(span_observation.job_id, []).append(
             span_observation
         )
+    timings_by_job: dict[str, list[DistributedStepObservation]] = {}
+    for timing in scenario.distributed_step_observations:
+        timings_by_job.setdefault(timing.job_id, []).append(timing)
     submissions = tuple(
         JobSubmissionEvent.model_validate(
             {
                 **event.model_dump(),
-                "job": calibrate_rack_span_rates(
-                    calibrate_submitted_job(
-                        event.job, profiles_by_job.get(event.job.job_id, ())
+                "job": calibrate_distributed_step_timings(
+                    calibrate_rack_span_rates(
+                        calibrate_submitted_job(
+                            event.job, profiles_by_job.get(event.job.job_id, ())
+                        ),
+                        spans_by_job.get(event.job.job_id, ()),
                     ),
-                    spans_by_job.get(event.job.job_id, ()),
+                    scenario.initial_state.cluster,
+                    timings_by_job.get(event.job.job_id, ()),
                 ),
             }
         )

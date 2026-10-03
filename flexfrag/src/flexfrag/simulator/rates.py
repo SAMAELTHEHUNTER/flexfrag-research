@@ -26,7 +26,7 @@ def effective_rates(state: SimulationState, job_id: str) -> tuple[float, float]:
     configuration = state.job_by_id(job_id).configuration_by_id(
         allocation.configuration_id
     )
-    if configuration.rack_span_rates:
+    if configuration.rack_span_rates or configuration.placement_timing_rates:
         throughput, goodput = predicted_placement_rates(
             state.cluster, configuration, allocation.placements,
             fallback=(throughput, goodput),

@@ -145,6 +145,25 @@ the same configuration and rack count across different node placements.
 The split and measurement provenance remain the experimenter's responsibility;
 synthetic tests are not evidence of accuracy on a physical network.
 
+### Supplied synchronized-step timings
+
+`distributed_step_observations` records an exact `job_id`, `configuration_id`
+and one `(node_id, gpu_device_id)` target per replica. Supply positive
+`worker_step_s` values, nonnegative `collective_s`, measured
+`useful_samples_per_step`, an observation ID and source. For each supplied
+run, the synchronized worker time is the slowest worker. Repeated runs on
+the same device placement are averaged before calculating
+`throughput = 1 / (mean_slowest_worker_s + mean_collective_s)` and
+`goodput = mean_useful_samples_per_step * throughput`.
+
+The scenario checks that the complete gang fits the selected devices and
+that useful samples do not exceed the configuration's global batch size.
+An exact placement timing takes precedence over a rack-count rate; placements
+without exact timing use the previously supplied rack-count or configuration
+rate. The additive timing formula assumes compute and collective portions
+do not overlap. Supply measured portions that follow this definition; this
+package does not collect them or validate their physical provenance.
+
 For measured same-device sharing, `gpu_pair_observations` accepts exact
 ordered job/configuration pairs (the first job ID sorts before the second),
 GPU type, a source ID, and each job's observed throughput and goodput. The

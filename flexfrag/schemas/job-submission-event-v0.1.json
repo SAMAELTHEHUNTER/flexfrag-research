@@ -153,6 +153,14 @@
           },
           "title": "Rack Span Rates",
           "type": "array"
+        },
+        "placement_timing_rates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlacementTimingRateEstimate"
+          },
+          "title": "Placement Timing Rates",
+          "type": "array"
         }
       },
       "required": [
@@ -346,6 +354,96 @@
         "sources"
       ],
       "title": "RackSpanRateEstimate",
+      "type": "object"
+    },
+    "PlacementTimingRateEstimate": {
+      "additionalProperties": false,
+      "description": "Measured slowest-worker and collective timing for exact devices.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "targets": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            ],
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        },
+        "slowest_worker_step_s": {
+          "exclusiveMinimum": 0,
+          "title": "Slowest Worker Step S",
+          "type": "number"
+        },
+        "collective_s": {
+          "minimum": 0,
+          "title": "Collective S",
+          "type": "number"
+        },
+        "useful_samples_per_step": {
+          "minimum": 0,
+          "title": "Useful Samples Per Step",
+          "type": "number"
+        },
+        "throughput_steps_per_second": {
+          "exclusiveMinimum": 0,
+          "title": "Throughput Steps Per Second",
+          "type": "number"
+        },
+        "goodput_samples_per_second": {
+          "minimum": 0,
+          "title": "Goodput Samples Per Second",
+          "type": "number"
+        },
+        "observation_count": {
+          "minimum": 1,
+          "title": "Observation Count",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "targets",
+        "slowest_worker_step_s",
+        "collective_s",
+        "useful_samples_per_step",
+        "throughput_steps_per_second",
+        "goodput_samples_per_second",
+        "observation_count",
+        "sources"
+      ],
+      "title": "PlacementTimingRateEstimate",
       "type": "object"
     }
   },
