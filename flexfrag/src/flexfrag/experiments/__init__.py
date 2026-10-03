@@ -26,6 +26,11 @@ from flexfrag.experiments.sensitivity import (
     SensitivityResult,
     run_weight_sweep,
 )
+from flexfrag.experiments.topology_validation import (
+    RackSpanValidationPoint,
+    RackSpanValidationSummary,
+    validate_rack_span_rates_against_holdout,
+)
 
 __all__ = [
     "BoundedOracleComparison",
@@ -38,6 +43,8 @@ __all__ = [
     "GPUPairRateEstimate",
     "PruningComparison",
     "RackSpanObservation",
+    "RackSpanValidationPoint",
+    "RackSpanValidationSummary",
     "SensitivityPoint",
     "SensitivityResult",
     "compare_bounded_to_oracle",
@@ -47,4 +54,5 @@ __all__ = [
     "run_weight_sweep",
     "summarize_gpu_pair_observations",
     "validate_fragmentation_against_holdout",
+    "validate_rack_span_rates_against_holdout",
 ]

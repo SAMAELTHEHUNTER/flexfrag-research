@@ -128,6 +128,14 @@ rack_span_observations:
     goodput_samples_per_second: 96.0
 ```
 
+`validate_rack_span_rates_against_holdout(job, training, holdout)` calibrates
+from one set of `RackSpanObservation` records, then reports absolute
+throughput and goodput errors on records with distinct IDs for the same job,
+configuration and rack count. Holdout spans without a training match fail
+validation. This checks repeat measurements of a rack count; it cannot
+establish whether those rates transfer to different node placements without
+placement-identifying measurements.
+
 For measured same-device sharing, `gpu_pair_observations` accepts exact
 ordered job/configuration pairs (the first job ID sorts before the second),
 GPU type, a source ID, and each job's observed throughput and goodput. The
