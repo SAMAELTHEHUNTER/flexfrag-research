@@ -4,7 +4,12 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 
 from flexfrag.contracts.allocation import Allocation
-from flexfrag.contracts.cluster import ClusterSpec, GPUDeviceSpec, NodeSpec
+from flexfrag.contracts.cluster import (
+    ClusterSpec,
+    GPUDeviceSpec,
+    NodeSpec,
+    rack_group_key,
+)
 from flexfrag.contracts.workload import JobSpec
 
 
@@ -52,12 +57,15 @@ def validate_allocation(
     memory_by_node: defaultdict[str, int] = defaultdict(int)
     gpu_by_device: defaultdict[tuple[str, str], int] = defaultdict(int)
     gpu_memory_by_device: defaultdict[tuple[str, str], int] = defaultdict(int)
+    occupied_racks: set[tuple[str, str]] = set()
 
     for placement in allocation.placements:
         try:
             node = cluster.node_by_id(placement.node_id)
         except KeyError as error:
             raise AllocationValidationError(str(error)) from error
+
+        occupied_racks.add(rack_group_key(node))
 
         if (
             placement.cpu_millicores
@@ -109,6 +117,14 @@ def validate_allocation(
             gpu_memory_by_device[device_key] += (
                 configuration.gpu_memory_mib_per_replica
             )
+
+    if (
+        configuration.max_distinct_racks is not None
+        and len(occupied_racks) > configuration.max_distinct_racks
+    ):
+        raise AllocationValidationError(
+            "allocation exceeds configuration rack span"
+        )
 
     for node_id, reserved_cpu in cpu_by_node.items():
         node = cluster.node_by_id(node_id)

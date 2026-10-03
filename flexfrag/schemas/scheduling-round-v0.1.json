@@ -265,6 +265,19 @@
           "title": "Replicas",
           "type": "integer"
         },
+        "max_distinct_racks": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Distinct Racks"
+        },
         "gpu_milli_per_replica": {
           "default": 1000,
           "maximum": 1000,

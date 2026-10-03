@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flexfrag.contracts import JobConfiguration
+from flexfrag.contracts.cluster import rack_group_key
 
 if TYPE_CHECKING:
     from flexfrag.simulator import SimulationState
@@ -86,6 +87,7 @@ def can_place_configuration(
     memory_request = configuration.memory_mib_per_replica
     gpu_request = configuration.gpu_milli_per_replica
     gpu_memory_request = configuration.gpu_memory_mib_per_replica
+    selected_racks: set[tuple[str, str]] = set()
 
     def search(
         placed: int,
@@ -98,6 +100,14 @@ def can_place_configuration(
         # Replicas are identical: consider placements in sorted order.
         for option_index in range(first_option, len(options)):
             node_index, gpu_index = options[option_index]
+            rack_key = rack_group_key(nodes[node_index])
+            new_rack = rack_key not in selected_racks
+            if (
+                new_rack
+                and configuration.max_distinct_racks is not None
+                and len(selected_racks) >= configuration.max_distinct_racks
+            ):
+                continue
             if (
                 free_cpu[node_index] < cpu_request
                 or free_memory[node_index] < memory_request
@@ -117,6 +127,8 @@ def can_place_configuration(
 
             free_cpu[node_index] -= cpu_request
             free_memory[node_index] -= memory_request
+            if new_rack:
+                selected_racks.add(rack_key)
             if gpu_index is not None:
                 free_gpu[(node_index, gpu_index)] -= gpu_request
                 free_gpu_memory[(node_index, gpu_index)] -= gpu_memory_request
@@ -136,6 +148,8 @@ def can_place_configuration(
 
             free_cpu[node_index] += cpu_request
             free_memory[node_index] += memory_request
+            if new_rack:
+                selected_racks.remove(rack_key)
             if gpu_index is not None:
                 free_gpu[(node_index, gpu_index)] += gpu_request
                 free_gpu_memory[(node_index, gpu_index)] += gpu_memory_request

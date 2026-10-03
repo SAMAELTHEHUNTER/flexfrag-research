@@ -1,3 +1,5 @@
+import pytest
+
 from flexfrag.contracts import (
     Allocation,
     ClusterSpec,
@@ -8,7 +10,12 @@ from flexfrag.contracts import (
     NodeSpec,
     ReplicaPlacement,
 )
+from flexfrag.contracts.validation import (
+    AllocationValidationError,
+    validate_allocation,
+)
 from flexfrag.metrics.feasibility import can_place_configuration
+from flexfrag.policies.placements import enumerate_feasible_placements
 from flexfrag.simulator import SimulationState
 
 
@@ -65,6 +72,60 @@ def cluster() -> ClusterSpec:
             ),
         ),
     )
+
+
+def test_rack_span_is_consistent_across_validation_and_search() -> None:
+    values = cluster().model_dump()
+    request_values = configuration(replicas=2).model_dump()
+    request_values["max_distinct_racks"] = 1
+    request = JobConfiguration.model_validate(request_values)
+    job = JobSpec(
+        job_id="gang",
+        application="training",
+        submission_time_s=0.0,
+        total_steps=100,
+        min_replicas=2,
+        max_replicas=2,
+        configurations=(request,),
+    )
+
+    def options(spec: ClusterSpec) -> tuple[tuple[ReplicaPlacement, ...], ...]:
+        state = SimulationState(
+            cluster=spec,
+            jobs=(job,),
+            job_states=(JobRuntimeState(job_id="gang", status="pending"),),
+        )
+        return enumerate_feasible_placements(
+            state.to_scheduling_round(), "gang", "config-1"
+        )
+
+    for node in values["nodes"]:
+        node["rack_id"] = "rack-a"
+    shared_rack = ClusterSpec.model_validate(values)
+    shared_state = SimulationState(cluster=shared_rack)
+    assert can_place_configuration(shared_state, request)
+    assert len(options(shared_rack)) == 1
+
+    allocation = Allocation(
+        allocation_id="gang-allocation",
+        job_id="gang",
+        configuration_id="config-1",
+        timestamp_s=0.0,
+        placements=options(shared_rack)[0],
+        expected_throughput_steps_per_second=1.0,
+        expected_goodput_samples_per_second=32.0,
+    )
+    validate_allocation(allocation, job, shared_rack)
+
+    values["nodes"][1]["rack_id"] = "rack-b"
+    separate_racks = ClusterSpec.model_validate(values)
+    assert not can_place_configuration(SimulationState(cluster=separate_racks), request)
+    assert options(separate_racks) == ()
+    with pytest.raises(AllocationValidationError, match="rack span"):
+        validate_allocation(allocation, job, separate_racks)
+
+    # Without rack metadata, distinct nodes are conservatively distinct racks.
+    assert not can_place_configuration(SimulationState(cluster=cluster()), request)
 
 
 def test_complete_gang_can_span_nodes() -> None:

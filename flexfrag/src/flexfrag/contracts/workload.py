@@ -17,6 +17,7 @@ class JobConfiguration(ContractModel):
     configuration_id: Identifier
     gpu_type: Identifier | None = None
     replicas: int = Field(ge=1)
+    max_distinct_racks: int | None = Field(default=None, ge=1)
     gpu_milli_per_replica: int = Field(default=1000, ge=0, le=1000)
     gpu_memory_mib_per_replica: int = Field(default=0, ge=0)
     cpu_millicores_per_replica: int = Field(ge=0)

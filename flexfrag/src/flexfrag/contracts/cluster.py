@@ -58,6 +58,13 @@ class NodeSpec(ContractModel):
         return sum(gpu.capacity_milli for gpu in self.gpus)
 
 
+def rack_group_key(node: NodeSpec) -> tuple[str, str]:
+    """Treat a node without rack metadata as its own unknown rack."""
+    if node.rack_id is None:
+        return ("node", node.node_id)
+    return ("rack", node.rack_id)
+
+
 class ClusterSpec(ContractModel):
     """Complete immutable cluster description."""
 

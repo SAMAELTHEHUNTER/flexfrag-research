@@ -206,6 +206,15 @@ unknown; it must not be interpreted as a measured zero-memory requirement.
 This capacity check does not model MIG partition geometry or runtime memory
 peaks.
 
+### Gang placement rack constraint
+
+Set `max_distinct_racks` on a job configuration to limit how many racks its
+replicas may span. Placement validation and the exact feasibility search both
+enforce it. Nodes with no `rack_id` are conservatively treated as belonging
+to separate unknown racks. The default `null` imposes no rack limit.
+This is a topology compatibility constraint; it does not estimate network
+latency, collective overhead or the slowest worker's throughput.
+
 ### Pending-time metrics
 
 Every experiment result includes `pending_times`, measured from the initial
