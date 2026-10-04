@@ -91,6 +91,40 @@ is compared only if both policies completed the same nonempty set of jobs.
 Scheduler runtime is measured wall time, so repeated runs are needed to
 interpret its variability. These supplied-rate examples are pipeline checks.
 
+### Compare normalized job traces
+
+`flexfrag.cli.compare_trace` accepts two **separate** UTF-8 JSONL files: a
+historical demand partition and an evaluation partition. Each nonempty line
+is a complete `JobSpec` JSON object, including `job_id`, `application`,
+`submission_time_s`, `total_steps`, and at least one configuration with
+resource requirements and predicted throughput and goodput. Records must be
+ordered by submission time and IDs must be unique within and across files.
+The historical jobs determine fragmentation demand; only the evaluation
+jobs are submitted to the simulator. The output retains both partitions in
+the validated scenario alongside all policy results.
+
+Use a validated scenario YAML as the cluster and objective template, with
+`submissions: []`, no initial jobs, no job-specific observations, and a
+nonempty `demands` field (which the trace loader replaces with historical
+demand). Its horizon must include every evaluation arrival. For example:
+
+```bash
+PYTHONPATH=src python -m flexfrag.cli.compare_trace \
+  path/to/template.yaml \
+  --history path/to/historical-jobs.jsonl \
+  --evaluation path/to/evaluation-jobs.jsonl \
+  --history-source independent-training-trace \
+  --policies fifo reference bounded noop \
+  --baseline fifo \
+  --output results/trace-comparison.json
+```
+
+This is a normalized input format, not a parser for native Sia, Synergy, or
+FGD traces. The adapter rejects missing configuration data and does not
+invent rates, attest measurement provenance, or establish that the two
+input partitions are statistically independent. Select those partitions
+before fitting or tuning on an evaluation workload.
+
 `--policy best_fit` keeps running placements, admits pending jobs in submission
 order with backfilling, then prefers decisions with less free GPU capacity on
 the devices used by newly admitted jobs. Remaining node CPU and memory break
