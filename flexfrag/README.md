@@ -125,6 +125,24 @@ invent rates, attest measurement provenance, or establish that the two
 input partitions are statistically independent. Select those partitions
 before fitting or tuning on an evaluation workload.
 
+To summarize an explicitly chosen set of repeated scenarios from a
+`flexfrag.cli.compare` JSON result, use:
+
+```bash
+PYTHONPATH=src python -m flexfrag.cli.replicates \
+  results/comparison.json \
+  --scenario-ids repeat-1 repeat-2 repeat-3 \
+  --output results/repeat-spread.json
+```
+
+The repeats must share the cluster, initial time, horizon and policy settings.
+The report gives the mean, sample standard deviation and range of each
+policy-minus-baseline difference. A metric missing for any repeat, including
+JCT when completed cohorts differ, is omitted for the whole group. Label only
+genuinely comparable, separately collected workloads as repeats. These are
+descriptive sample statistics, not confidence intervals or evidence of
+physical measurements.
+
 `--policy best_fit` keeps running placements, admits pending jobs in submission
 order with backfilling, then prefers decisions with less free GPU capacity on
 the devices used by newly admitted jobs. Remaining node CPU and memory break

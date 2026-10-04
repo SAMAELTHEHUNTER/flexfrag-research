@@ -26,6 +26,12 @@ from flexfrag.experiments.profiles import (
     RackSpanObservation,
 )
 from flexfrag.experiments.pruning import PruningComparison, compare_pareto_pruning
+from flexfrag.experiments.replicates import (
+    EmpiricalSpread,
+    ReplicatePolicySummary,
+    ReplicateSummary,
+    summarize_replicates,
+)
 from flexfrag.experiments.runner import ExperimentResult, run_experiment
 from flexfrag.experiments.scenario import ExperimentScenario, run_scenario
 from flexfrag.experiments.sensitivity import (
@@ -55,6 +61,7 @@ __all__ = [
     "DistributedTimingValidationSummary",
     "ExperimentResult",
     "ExperimentScenario",
+    "EmpiricalSpread",
     "FragmentationValidationPoint",
     "FragmentationValidationSummary",
     "GPUPairObservation",
@@ -65,6 +72,8 @@ __all__ = [
     "RackSpanObservation",
     "RackSpanValidationPoint",
     "RackSpanValidationSummary",
+    "ReplicatePolicySummary",
+    "ReplicateSummary",
     "SensitivityPoint",
     "ScenarioComparison",
     "SensitivityResult",
@@ -75,6 +84,7 @@ __all__ = [
     "run_scenario",
     "run_weight_sweep",
     "summarize_gpu_pair_observations",
+    "summarize_replicates",
     "validate_fragmentation_against_holdout",
     "validate_distributed_timing_against_holdout",
     "validate_rack_span_rates_against_holdout",
