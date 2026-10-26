@@ -218,6 +218,12 @@ can cross dataset epochs with persistent workers. An optional
 `--minimum-elapsed-s 30` rejects too-short runs without changing their fixed
 sample count. See the profiling protocol for the predeclared CPU split and pilot.
 
+`python -m flexfrag.cli.profile_campaign plan` creates the paired 12-run CPU
+schedule without starting training. Its separate `run` command executes fresh
+processes with per-run GPU telemetry and logs, rejects changed source/controls
+and retains failed attempts. See `docs/profile-campaign.md`; actual campaign
+results and model accuracy must still be measured and analyzed.
+
 ### Predicting unmeasured CPU allocations
 
 The CPU slice of Proposal(10), section 4-2(2), is available as a separate

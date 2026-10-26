@@ -11,6 +11,7 @@ import platform
 import random
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -183,6 +184,13 @@ def run_profile(
     memory_before = memory_snapshot()
     smi_before = command_output(["nvidia-smi"])
     torch.cuda.reset_peak_memory_stats()
+    measurement_bounds_utc: list[str] = []
+
+    def measurement_clock() -> float:
+        value = time.perf_counter()
+        measurement_bounds_utc.append(datetime.now(timezone.utc).isoformat())
+        return value
+
     measurement = measure_training_window(
         step,
         torch.cuda.synchronize,
@@ -190,6 +198,7 @@ def run_profile(
         measured_steps=args.measured_steps,
         batch_size=args.batch_size,
         minimum_elapsed_s=args.minimum_elapsed_s,
+        clock=measurement_clock,
     )
     measured_losses = losses[args.warmup_steps :]
     mean_loss = float(torch.stack(measured_losses).mean().item())
@@ -201,6 +210,7 @@ def run_profile(
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "workload": "torchvision-resnet18-cifar10-train-fp32",
         "measurement": measurement.model_dump(mode="json"),
+        "measurement_bounds_utc": measurement_bounds_utc,
         "mean_measured_training_loss": mean_loss,
         "goodput_status": "unavailable: statistical efficiency has not been measured",
         "settings": {
