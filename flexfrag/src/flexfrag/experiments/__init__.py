@@ -20,6 +20,11 @@ from flexfrag.experiments.optimality import (
     BoundedOracleComparison,
     compare_bounded_to_oracle,
 )
+from flexfrag.experiments.profile_validation import (
+    ConfigurationValidationPoint,
+    ConfigurationValidationSummary,
+    validate_configuration_profiles_against_holdout,
+)
 from flexfrag.experiments.profiles import (
     ConfigurationObservation,
     DistributedStepObservation,
@@ -55,6 +60,8 @@ from flexfrag.experiments.topology_validation import (
 __all__ = [
     "BoundedOracleComparison",
     "ConfigurationObservation",
+    "ConfigurationValidationPoint",
+    "ConfigurationValidationSummary",
     "ComparisonSuite",
     "DistributedStepObservation",
     "DistributedTimingValidationPoint",
@@ -87,6 +94,7 @@ __all__ = [
     "summarize_replicates",
     "validate_fragmentation_against_holdout",
     "validate_distributed_timing_against_holdout",
+    "validate_configuration_profiles_against_holdout",
     "validate_rack_span_rates_against_holdout",
     "validate_rack_span_transfer_against_holdout",
 ]

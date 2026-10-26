@@ -181,6 +181,27 @@ interpolate unmeasured GPU shares or CPU and memory settings, or verify that
 a source was measured on physical hardware. Keep measurement sources separate
 from evaluation traces.
 
+For an exact-configuration holdout check, keep separate observations in a
+JSONL file (one `ConfigurationObservation` object per line, with the fields
+shown above). Do not include those observations in the scenario's `profiles`.
+Run:
+
+```bash
+PYTHONPATH=src python -m flexfrag.cli.validate_profiles \
+  path/to/profiled-scenario.yaml \
+  --job-id job-1 \
+  --holdout path/to/held-out-profiles.jsonl \
+  --output results/configuration-holdout.json
+```
+
+The report gives the training mean, each held-out rate, and mean absolute
+throughput and goodput errors, averaging equally over holdout observations.
+Training must cover every supplied configuration of the selected job; the
+holdout may cover a subset. Reused observation IDs and unknown
+configurations are rejected. Separate IDs do not prove that the runs came
+from independent measurement campaigns. No unmeasured configuration is
+predicted by this check.
+
 For measured rack-span performance, add `rack_span_observations` with an
 observation ID, source, submitted job and configuration IDs, `distinct_racks`,
 and aggregate throughput and goodput. Repeated observations of the same

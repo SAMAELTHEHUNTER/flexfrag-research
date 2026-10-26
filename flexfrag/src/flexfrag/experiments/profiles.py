@@ -5,7 +5,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from flexfrag.contracts import (
     Allocation,
@@ -35,6 +35,15 @@ class ConfigurationObservation(ContractModel):
     configuration_id: Identifier
     throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
     goodput_samples_per_second: float = Field(ge=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_rates(self) -> ConfigurationObservation:
+        if (
+            self.throughput_steps_per_second == 0
+            and self.goodput_samples_per_second > 0
+        ):
+            raise ValueError("positive goodput requires positive throughput")
+        return self
 
 
 class RackSpanObservation(ContractModel):
