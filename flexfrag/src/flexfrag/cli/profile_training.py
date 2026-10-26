@@ -16,7 +16,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from flexfrag.experiments.training_measurement import (
+    cycle_training_batches,
     measure_training_window,
+    parse_cpu_affinity,
     select_cpu_affinity,
 )
 
@@ -61,10 +63,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Profile CUDA ResNet18/CIFAR10 training."
     )
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--cpu-count", type=int, required=True)
+    cpu_group = parser.add_mutually_exclusive_group(required=True)
+    cpu_group.add_argument("--cpu-count", type=int)
+    cpu_group.add_argument("--cpus", help="explicit logical CPU IDs, e.g. 0,2,4")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--warmup-steps", type=int, default=20)
     parser.add_argument("--measured-steps", type=int, default=100)
+    parser.add_argument("--minimum-elapsed-s", type=float, default=0)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--data-root", type=Path, required=True)
@@ -77,12 +82,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise ValueError("positive step counts and batch >= 2 are required")
     if args.workers < 0 or args.seed < 0:
         raise ValueError("workers and seed must be nonnegative")
+    if not math.isfinite(args.minimum_elapsed_s) or args.minimum_elapsed_s < 0:
+        raise ValueError("minimum elapsed time must be finite and nonnegative")
     if args.output.exists():
         raise FileExistsError("output already exists; use a new run ID and output path")
     if not hasattr(os, "sched_getaffinity"):
         raise RuntimeError("profiling requires Linux CPU affinity")
     available = tuple(sorted(os.sched_getaffinity(0)))
-    selected = select_cpu_affinity(available, args.cpu_count)
+    selected = (
+        parse_cpu_affinity(args.cpus, available)
+        if args.cpus is not None
+        else select_cpu_affinity(available, args.cpu_count)
+    )
     # Restrict before importing Torch and before spawning data workers.
     os.sched_setaffinity(0, selected)
     try:
@@ -144,18 +155,17 @@ def run_profile(
         shuffle=True,
         drop_last=True,
         num_workers=args.workers,
+        persistent_workers=bool(args.workers),
         pin_memory=True,
         generator=torch.Generator().manual_seed(args.seed),
         **loader_options,
     )
-    if args.warmup_steps + args.measured_steps > len(loader):
-        raise ValueError(
-            "warmup plus measurement must fit one full-batch dataset epoch"
-        )
+    if len(loader) == 0:
+        raise ValueError("batch size must fit at least one full dataset batch")
     model = vision.models.resnet18(weights=None, num_classes=10).cuda().train()
     optimizer = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
     criterion = torch.nn.CrossEntropyLoss()
-    batches = iter(loader)
+    batches = cycle_training_batches(loader)
     losses = []
 
     def step() -> int:
@@ -179,6 +189,7 @@ def run_profile(
         warmup_steps=args.warmup_steps,
         measured_steps=args.measured_steps,
         batch_size=args.batch_size,
+        minimum_elapsed_s=args.minimum_elapsed_s,
     )
     measured_losses = losses[args.warmup_steps :]
     mean_loss = float(torch.stack(measured_losses).mean().item())
@@ -196,6 +207,9 @@ def run_profile(
             "batch_size": args.batch_size,
             "seed": args.seed,
             "data_loader_workers": args.workers,
+            "persistent_workers": bool(args.workers),
+            "completed_dataset_epochs": (args.warmup_steps + args.measured_steps)
+            // len(loader),
             "prefetch_factor": 2 if args.workers else None,
             "torch_threads": 1,
             "torch_interop_threads": 1,

@@ -52,3 +52,12 @@ This advances profiling instrumentation, not measured model accuracy or the
 Kubernetes/PyTorch Distributed executor. Actual GPU runs, repeat campaigns,
 provenance-aware conversion, statistical efficiency, uncertainty and the
 remaining proposal obligations are still required. See `pytorch-profiling.md`.
+
+The continuation after `5deb454` adds explicit logical CPU masks to avoid
+unintentional SMT-sibling selection, fixed-step windows spanning dataset epochs,
+and a minimum elapsed-time rejection guard. The initial WSL CPU split is
+predeclared in `pytorch-profiling.md`: one/four guest-reported cores for fitting
+and two/three for held-out throughput checks. A pilot must establish the common
+duration before collecting comparable repeats. These controls improve the
+measurement protocol; they do not establish model accuracy, memory sufficiency,
+CPU quota equivalence, general goodput or scheduling performance.

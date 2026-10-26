@@ -33,7 +33,9 @@ CUDA synchronization drains outstanding GPU work immediately before and after
 the measured window; there is no forced synchronization between measured
 steps. CPU data loading and transfers are included in elapsed wall time.
 Worker startup and dataset download occur before the measured window.
-Warmup plus measured steps must fit one epoch of full batches.
+Long windows cycle through full-batch dataset epochs. Worker processes persist
+between epochs when workers are enabled; epoch rollover and data loading are
+included in measured time. The report records completed epochs and this setting.
 
 The raw report records step/sample throughput, elapsed time, sample count,
 training loss, seed, settings, selected CPU topology, Torch/CUDA versions,
@@ -109,6 +111,78 @@ contract before populating goodput predictions. CPU quota and memory control,
 GPU/memory modeling, uncertainty calibration, online integration and the full
 Kubernetes/PyTorch Distributed prototype remain proposal work. RL stays optional
 after the main scheduler and evaluation.
+
+## Explicit CPU selection and fixed long windows
+
+The continuation after user-confirmed pushed commit `5deb454` adds `--cpus`,
+mutually exclusive with `--cpu-count`. It accepts a comma-separated list of
+distinct logical IDs within the original available affinity. No unavailable
+ID is silently substituted. The older count option remains for smoke checks,
+but takes consecutive available logical IDs and may select SMT siblings.
+
+The user's WSL topology reports 8 cores with logical pairs 0/1, 2/3, ..., 14/15.
+For the initial CPU study, the following nested sets take one logical CPU from
+each distinct guest-reported core. WSL topology is recorded experimental context,
+not proof of physical-host isolation or a uniform hardware performance class.
+
+| Role fixed before rate inspection | Logical CPU IDs | Guest-reported cores |
+| --- | --- | --- |
+| Training endpoint | `0` | 1 |
+| Held-out intermediate point | `0,2` | 2 |
+| Held-out intermediate point | `0,2,4` | 3 |
+| Training endpoint | `0,2,4,6` | 4 |
+
+Fix batch 32, two workers, seed, precision and optimizer across CPU settings.
+The two-worker warning at one logical CPU is expected contention in this design;
+changing worker count only for that point would confound the CPU comparison.
+This study does not examine larger worker pools or CPU saturation beyond these
+points and cannot establish a globally best configuration.
+
+`--minimum-elapsed-s 30` is a rejection guard, not an adaptive workload length.
+All settings process the same fixed number of measured optimizer steps and
+samples after the same warmup. Synchronization remains at the timing boundaries.
+If elapsed time is below the guard, the run fails without writing a report;
+the error contains its elapsed time. Use a separate pilot to choose a sufficiently
+large common step count before the repeat campaign. If any campaign run is too
+short, revise the common step count and start a newly identified complete
+campaign; do not selectively lengthen only the faster configurations or pool
+different lengths as equivalent repeats. There is no hard upper runtime bound.
+
+First run a pilot (not training or holdout evidence) on the four-core set:
+
+```bash
+python -m flexfrag.cli.profile_training \
+  --run-id rtx4050-cpu-pilot-001 --cpus 0,2,4,6 \
+  --batch-size 32 --workers 2 --warmup-steps 100 --measured-steps 5000 \
+  --minimum-elapsed-s 30 --seed 0 --data-root ~/datasets/cifar10 \
+  --output ../results/profiles/rtx4050-cpu-pilot-001.json
+```
+
+After inspecting the pilot, freeze the common step count and campaign metadata.
+Use at least three separately invoked repeats per CPU set, with seeds 0, 1, 2
+paired across settings. Predeclare and randomize/interleave setting order with
+an independent order seed. Keep host/WSL memory and power settings fixed, record
+temperature/load, and retain all completed reports and failures. The pilot,
+older short smoke and future campaign are different cohorts. Distinct run IDs
+and paired seeds do not prove independent physical samples or statistical
+confidence. The initial analysis remains throughput-only; statistical efficiency
+and goodput are still unknown. Review coverage and per-run spread before making
+any accuracy claim, then evaluate the two held-out intermediate CPU settings
+without fitting on their rates.
+
+This patch changes only CPU selection, measurement-duration qualification and
+epoch iteration with corresponding tests/docs. It neither converts affinity
+to millicore quota profiles nor enables model predictions in the scheduler.
+The Kubernetes/PyTorch Distributed prototype and full physical evaluation remain
+required. Local non-GPU checks are separate from the user's next actual GPU run.
+
+Local validation of this continuation on 27 October 2026: 523 tests passed
+(19 additional cases); Ruff clean, mypy clean across 126 files and
+`git diff --check` clean. The final patch applies to a fresh copy of the
+previous profiler source and reproduces all tested changed files. The user's
+previous successful CUDA smoke remains evidence for the earlier profiler;
+the new explicit-mask, multi-epoch pilot must still be executed on that GPU.
+No commit or push was performed in the authoring workspace.
 
 Protocol references:
 

@@ -212,6 +212,12 @@ into scenarios or modify scheduling. See `docs/pytorch-profiling.md` for the
 first runnable GPU command, resource-control limitations and repeat protocol.
 PyTorch is optional and is not added to the core simulator dependencies.
 
+For controlled CPU studies, use `--cpus 0,2,4,6` instead of `--cpu-count` to
+select explicit logical IDs according to the recorded topology. Longer windows
+can cross dataset epochs with persistent workers. An optional
+`--minimum-elapsed-s 30` rejects too-short runs without changing their fixed
+sample count. See the profiling protocol for the predeclared CPU split and pilot.
+
 ### Predicting unmeasured CPU allocations
 
 The CPU slice of Proposal(10), section 4-2(2), is available as a separate

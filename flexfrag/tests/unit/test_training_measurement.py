@@ -1,5 +1,6 @@
 import argparse
 import os
+from itertools import islice
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,9 @@ import pytest
 from flexfrag.cli import profile_training
 from flexfrag.experiments.training_measurement import (
     TrainingWindowMeasurement,
+    cycle_training_batches,
     measure_training_window,
+    parse_cpu_affinity,
     select_cpu_affinity,
 )
 
@@ -217,3 +220,144 @@ def test_worker_checks_inherited_affinity(monkeypatch: pytest.MonkeyPatch) -> No
     profile_training.check_worker_affinity((2, 3), 0)
     with pytest.raises(RuntimeError, match="did not inherit"):
         profile_training.check_worker_affinity((2,), 1)
+
+
+def test_explicit_cpu_ids_preserve_distinct_core_choice() -> None:
+    assert parse_cpu_affinity("6, 0,4,2", tuple(range(16))) == (0, 2, 4, 6)
+
+
+@pytest.mark.parametrize("value", ["", "0,", "-1", "0-4", "0,0", "0,99", "1.0", "a"])
+def test_explicit_cpu_ids_reject_invalid_or_unavailable_ids(value: str) -> None:
+    with pytest.raises(ValueError):
+        parse_cpu_affinity(value, (0, 1, 2, 3))
+
+
+@pytest.mark.parametrize("minimum", [-1.0, float("nan"), float("inf")])
+def test_invalid_minimum_duration_is_rejected_before_running(minimum: float) -> None:
+    def forbidden() -> int:
+        raise AssertionError("invalid duration must fail before training")
+
+    with pytest.raises(ValueError, match="minimum elapsed time"):
+        measure_training_window(
+            forbidden,
+            lambda: None,
+            warmup_steps=1,
+            measured_steps=1,
+            batch_size=8,
+            minimum_elapsed_s=minimum,
+        )
+
+
+@pytest.mark.parametrize("minimum", [1.0, 2.0, 3.0])
+def test_duration_guard_preserves_fixed_step_count(minimum: float) -> None:
+    clocks = iter((10.0, 12.0))
+    count = 0
+
+    def step() -> int:
+        nonlocal count
+        count += 1
+        return 8
+
+    if minimum > 2:
+        with pytest.raises(ValueError, match="shorter than required"):
+            measure_training_window(
+                step,
+                lambda: None,
+                warmup_steps=1,
+                measured_steps=4,
+                batch_size=8,
+                minimum_elapsed_s=minimum,
+                clock=lambda: next(clocks),
+            )
+    else:
+        result = measure_training_window(
+            step,
+            lambda: None,
+            warmup_steps=1,
+            measured_steps=4,
+            batch_size=8,
+            minimum_elapsed_s=minimum,
+            clock=lambda: next(clocks),
+        )
+        assert result.measured_steps == 4
+        assert result.minimum_elapsed_s == minimum
+    assert count == 5
+
+
+def test_long_training_windows_cross_epochs_and_keep_full_batches() -> None:
+    batches = cycle_training_batches([8, 8, 8])
+    assert list(islice(batches, 8)) == [8] * 8
+    clocks = iter((0.0, 2.0))
+    result = measure_training_window(
+        lambda: next(batches),
+        lambda: None,
+        warmup_steps=1,
+        measured_steps=7,
+        batch_size=8,
+        clock=lambda: next(clocks),
+    )
+    assert result.processed_samples == 56
+
+
+def test_empty_epoch_is_rejected_instead_of_looping_forever() -> None:
+    with pytest.raises(ValueError, match="full batches on every epoch"):
+        next(cycle_training_batches([]))
+
+
+def test_cli_cpu_options_are_mutually_exclusive(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as error:
+        profile_training.main(
+            [
+                "--run-id",
+                "test",
+                "--cpu-count",
+                "1",
+                "--cpus",
+                "0,2",
+                "--data-root",
+                str(tmp_path),
+                "--output",
+                str(tmp_path / "new.json"),
+            ]
+        )
+    assert error.value.code == 2
+
+
+def test_cli_explicit_affinity_is_applied_and_restored(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    applied: list[tuple[int, ...]] = []
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0, 1, 2, 3})
+    monkeypatch.setattr(
+        os, "sched_setaffinity", lambda pid, cpus: applied.append(tuple(cpus))
+    )
+
+    def succeed(
+        args: argparse.Namespace,
+        available: tuple[int, ...],
+        selected: tuple[int, ...],
+    ) -> int:
+        assert selected == (0, 2)
+        assert args.minimum_elapsed_s == 30
+        return 0
+
+    monkeypatch.setattr(profile_training, "run_profile", succeed)
+    assert (
+        profile_training.main(
+            [
+                "--run-id",
+                "test",
+                "--cpus",
+                "0,2",
+                "--minimum-elapsed-s",
+                "30",
+                "--data-root",
+                str(tmp_path),
+                "--output",
+                str(tmp_path / "new.json"),
+            ]
+        )
+        == 0
+    )
+    assert applied == [(0, 2), (0, 1, 2, 3)]
