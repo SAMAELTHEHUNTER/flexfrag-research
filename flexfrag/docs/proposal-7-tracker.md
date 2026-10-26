@@ -61,3 +61,11 @@ and two/three for held-out throughput checks. A pilot must establish the common
 duration before collecting comparable repeats. These controls improve the
 measurement protocol; they do not establish model accuracy, memory sufficiency,
 CPU quota equivalence, general goodput or scheduling performance.
+
+The continuation after `4dc15d2` adds predeclared paired CPU campaigns (12 fresh
+processes across three seeds), source/revision guards, per-run logs and GPU
+temperature/clock telemetry with timing alignment. Failures stop and are retained;
+reports are checked against the plan before completion is recorded. This is
+measurement automation for item 2 and repeat infrastructure for item 8. It is
+not completed real-data validation, statistical confidence or a performance
+improvement. See `profile-campaign.md` for the fixed design and limitations.
