@@ -69,3 +69,16 @@ reports are checked against the plan before completion is recorded. This is
 measurement automation for item 2 and repeat infrastructure for item 8. It is
 not completed real-data validation, statistical confidence or a performance
 improvement. See `profile-campaign.md` for the fixed design and limitations.
+
+## Archived campaign analysis after 29644f0
+
+`cli/analyze_profile_campaign.py` verifies a completed campaign's plan/profile
+hashes, source identity, controls and telemetry, then fits only affinity endpoints
+1/4 and scores every held-out repeat at 2/3 against a nearest-endpoint baseline.
+Unknown goodput remains null and affinity is not converted to CPU quota. This
+advances item 2's empirical throughput check and item 8's repeat analysis.
+Campaign 002 exposes UTC/monotonic discrepancies and backward UTC telemetry
+queries; rates are retained, telemetry alignment is not certified, and no
+scheduler improvement or calibrated uncertainty follows. Monotonic telemetry
+alignment and clock diagnosis precede further physical profiling. See
+`campaign-analysis.md`; the remaining proposal obligations above still apply.

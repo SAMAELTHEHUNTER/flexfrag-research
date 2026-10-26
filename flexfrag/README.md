@@ -601,3 +601,10 @@ the original coefficients and each complete simulation result. Repeating a
 deterministic synthetic scenario does not provide independent samples or a
 confidence interval. Tune coefficients on workloads separate from the final
 evaluation and report variability from measured or trace-driven repeats.
+
+Completed affinity campaigns can be audited without CUDA using
+`python -m flexfrag.cli.analyze_profile_campaign CAMPAIGN_DIR --output REPORT.json`.
+See [campaign-analysis.md](docs/campaign-analysis.md) for input integrity checks,
+training-only interpolation, the nearest-CPU baseline and clock diagnostics.
+This throughput-only diagnostic preserves unknown goodput and does not interpret
+logical CPU affinity as a quota or update scheduler predictions.
