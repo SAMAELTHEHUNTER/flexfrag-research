@@ -19,3 +19,22 @@ is not a measured research result. Update it when a milestone is verified.
 The proposal excludes dynamic tensor/pipeline parallelism, inference
 scheduling and data-cache management from its core scope. The tiny scenarios
 use supplied rates, so no performance-improvement claim follows from them.
+
+## CPU model continuation after 2e75f4c
+
+Proposal(10), section 4-2(2), retains the low-overhead CPU/memory profiling
+requirement in Proposal(7). `experiments/performance_model.py` now fits a
+piecewise linear CPU-rate model from partial exact observations, within fixed
+declared GPU, memory, batch and topology-constraint settings.
+`experiments/configuration_transfer_validation.py` evaluates resource-disjoint
+held-out configurations against a nearest-measured-CPU baseline. It rejects
+renamed resource duplicates, reports unsupported coverage and never fits on
+held-out rates. `cli/validate_cpu_profiles.py` runs that diagnostic on separate
+input files; `examples/cpu-profile-transfer/` contains synthetic smoke inputs.
+
+This advances item 2 (profiling), with a prerequisite for item 3 (predicted
+candidates). It is not a completed optimistic profiler, GPU/memory model,
+calibrated uncertainty system or scheduler integration. Physical profile
+collection, controlled placement/sharing, independent validation, the remaining
+online heuristic work, named baselines, Kubernetes/PyTorch and physical
+evaluation remain open. See `cpu-profile-model.md` for precise scope.

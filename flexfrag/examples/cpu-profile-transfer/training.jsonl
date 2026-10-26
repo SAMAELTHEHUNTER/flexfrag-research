@@ -1,0 +1,2 @@
+{"configuration_id": "low", "goodput_samples_per_second": 48, "job_id": "cpu-example", "observation_id": "train-low", "source": "synthetic-pipeline-check", "throughput_steps_per_second": 2}
+{"configuration_id": "high", "goodput_samples_per_second": 96, "job_id": "cpu-example", "observation_id": "train-high", "source": "synthetic-pipeline-check", "throughput_steps_per_second": 4}

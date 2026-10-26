@@ -202,6 +202,58 @@ configurations are rejected. Separate IDs do not prove that the runs came
 from independent measurement campaigns. No unmeasured configuration is
 predicted by this check.
 
+### Predicting unmeasured CPU allocations
+
+The CPU slice of Proposal(10), section 4-2(2), is available as a separate
+diagnostic before scheduler integration. `fit_cpu_profile_model(job, training)`
+uses supplied training observations at selected CPU allocations. It averages
+repeats at each resource setting and linearly interpolates throughput and
+goodput separately between the nearest measured CPU points. It does not read
+the candidate configurations' supplied performance predictions. All other
+declared resource settings must match: GPU type, replica count, GPU share and
+memory, host memory, batch/accumulation and rack constraint. It never
+extrapolates CPU or interpolates any of those other dimensions.
+
+Use observations with sufficient fixed host memory and comparable training,
+hardware, placement and sharing conditions. The code cannot verify those
+experimental conditions or that a sharing mode actually exists. Configurations
+with opaque attributes or placement/rack-specific rate overrides are rejected
+by this initial model rather than silently discarding their execution context.
+It is a simple initial estimator, not a reproduction of Synergy's full
+optimistic profiler, a GPU scaling model or calibrated uncertainty.
+
+For a configuration-disjoint check, supply the candidate `JobSpec` as JSON,
+training observations as JSONL, and a separate holdout JSONL file:
+
+```bash
+PYTHONPATH=src python -m flexfrag.cli.validate_cpu_profiles \
+  examples/cpu-profile-transfer/job.json \
+  --training examples/cpu-profile-transfer/training.jsonl \
+  --holdout examples/cpu-profile-transfer/holdout.jsonl \
+  --output results/cpu-profile-transfer.json
+```
+
+Unlike scenario `profiles`, this diagnostic permits partial training coverage.
+It does not change the complete-coverage requirement of the existing exact
+calibrator or any scheduler behavior. Renaming a training configuration does
+not make it a valid holdout: overlap in the declared resource settings is
+rejected along with duplicate/reused observation IDs. Predictions do not see
+holdout rates. Distinct resources and IDs do not certify independent data
+collection.
+
+The report retains unsupported observations with reasons, reports observation
+coverage, and compares absolute errors with a nearest-measured-CPU baseline
+on exactly the same supported observations. Equal CPU-distance ties select the
+lower CPU point. Errors are averaged over observations, not configurations;
+when none are supported, mean errors are `null`, not zero. The included
+synthetic example has 50% coverage: its in-range point gives throughput MAE
+0.5 steps/s and goodput MAE 8 useful samples/s, while an out-of-range CPU
+allocation is unsupported. These numbers only check the pipeline.
+
+See `docs/cpu-profile-model.md` for the proposal connection, limitations and
+the next measurement milestone. Kubernetes/PyTorch execution and physical
+evaluation remain required work; RL remains optional and later.
+
 For measured rack-span performance, add `rack_span_observations` with an
 observation ID, source, submitted job and configuration IDs, `distinct_racks`,
 and aggregate throughput and goodput. Repeated observations of the same

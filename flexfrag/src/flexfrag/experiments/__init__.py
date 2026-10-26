@@ -7,6 +7,10 @@ from flexfrag.experiments.comparison import (
     ScenarioComparison,
     run_comparison_suite,
 )
+from flexfrag.experiments.configuration_transfer_validation import (
+    CpuTransferValidationSummary,
+    validate_cpu_profiles_against_holdout,
+)
 from flexfrag.experiments.fragmentation_validation import (
     FragmentationValidationPoint,
     FragmentationValidationSummary,
@@ -19,6 +23,11 @@ from flexfrag.experiments.interference import (
 from flexfrag.experiments.optimality import (
     BoundedOracleComparison,
     compare_bounded_to_oracle,
+)
+from flexfrag.experiments.performance_model import (
+    CpuProfileModel,
+    CpuProfilePrediction,
+    fit_cpu_profile_model,
 )
 from flexfrag.experiments.profile_validation import (
     ConfigurationValidationPoint,
@@ -63,6 +72,9 @@ __all__ = [
     "ConfigurationValidationPoint",
     "ConfigurationValidationSummary",
     "ComparisonSuite",
+    "CpuProfileModel",
+    "CpuProfilePrediction",
+    "CpuTransferValidationSummary",
     "DistributedStepObservation",
     "DistributedTimingValidationPoint",
     "DistributedTimingValidationSummary",
@@ -86,6 +98,7 @@ __all__ = [
     "SensitivityResult",
     "compare_bounded_to_oracle",
     "compare_pareto_pruning",
+    "fit_cpu_profile_model",
     "run_experiment",
     "run_comparison_suite",
     "run_scenario",
@@ -95,6 +108,7 @@ __all__ = [
     "validate_fragmentation_against_holdout",
     "validate_distributed_timing_against_holdout",
     "validate_configuration_profiles_against_holdout",
+    "validate_cpu_profiles_against_holdout",
     "validate_rack_span_rates_against_holdout",
     "validate_rack_span_transfer_against_holdout",
 ]

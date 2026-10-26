@@ -1,0 +1,2 @@
+{"configuration_id": "middle", "goodput_samples_per_second": 80, "job_id": "cpu-example", "observation_id": "test-middle", "source": "synthetic-pipeline-check", "throughput_steps_per_second": 3.5}
+{"configuration_id": "outside", "goodput_samples_per_second": 120, "job_id": "cpu-example", "observation_id": "test-outside", "source": "synthetic-pipeline-check", "throughput_steps_per_second": 5}
