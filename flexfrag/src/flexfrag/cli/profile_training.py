@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import argparse
+import functools
+import hashlib
+import importlib
+import json
+import math
+import os
+import platform
+import random
+import subprocess
+import sys
+from collections.abc import Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+
+from flexfrag.experiments.training_measurement import (
+    measure_training_window,
+    select_cpu_affinity,
+)
+
+
+def check_worker_affinity(expected: tuple[int, ...], worker_id: int) -> None:
+    """Spawned data-loader workers must inherit the selected logical CPUs."""
+    if tuple(sorted(os.sched_getaffinity(0))) != expected:
+        raise RuntimeError(f"data worker {worker_id} did not inherit CPU affinity")
+
+
+def command_output(command: list[str]) -> str | None:
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def memory_snapshot() -> dict[str, int]:
+    result = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        fields = line.split()
+        if fields[0] in ("MemTotal:", "MemAvailable:", "SwapTotal:", "SwapFree:"):
+            result[fields[0].rstrip(":") + "_kib"] = int(fields[1])
+    return result
+
+
+def cpu_topology(cpus: tuple[int, ...]) -> list[dict[str, str | int]]:
+    records: list[dict[str, str | int]] = []
+    for cpu in cpus:
+        record: dict[str, str | int] = {"logical_cpu": cpu}
+        for field in ("core_id", "physical_package_id", "thread_siblings_list"):
+            path = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/{field}")
+            if path.exists():
+                record[field] = path.read_text().strip()
+        records.append(record)
+    return records
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Profile CUDA ResNet18/CIFAR10 training."
+    )
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--cpu-count", type=int, required=True)
+    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--warmup-steps", type=int, default=20)
+    parser.add_argument("--measured-steps", type=int, default=100)
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--data-root", type=Path, required=True)
+    parser.add_argument("--download", action="store_true")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    if not args.run_id.strip():
+        raise ValueError("run ID must not be empty")
+    if args.batch_size < 2 or args.warmup_steps < 1 or args.measured_steps < 1:
+        raise ValueError("positive step counts and batch >= 2 are required")
+    if args.workers < 0 or args.seed < 0:
+        raise ValueError("workers and seed must be nonnegative")
+    if args.output.exists():
+        raise FileExistsError("output already exists; use a new run ID and output path")
+    if not hasattr(os, "sched_getaffinity"):
+        raise RuntimeError("profiling requires Linux CPU affinity")
+    available = tuple(sorted(os.sched_getaffinity(0)))
+    selected = select_cpu_affinity(available, args.cpu_count)
+    # Restrict before importing Torch and before spawning data workers.
+    os.sched_setaffinity(0, selected)
+    try:
+        return run_profile(args, available, selected)
+    finally:
+        os.sched_setaffinity(0, available)
+
+
+def run_profile(
+    args: argparse.Namespace,
+    available: tuple[int, ...],
+    selected: tuple[int, ...],
+) -> int:
+    try:
+        torch = importlib.import_module("torch")
+        vision = importlib.import_module("torchvision")
+    except ImportError as error:
+        raise RuntimeError("activate the optional PyTorch GPU environment") from error
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "CUDA is required; CPU fallback is not a physical GPU profile"
+        )
+    torch.cuda.set_device(0)
+    random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    torch.cuda.manual_seed_all(args.seed)
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    transform = vision.transforms.Compose(
+        [
+            vision.transforms.RandomCrop(32, padding=4),
+            vision.transforms.RandomHorizontalFlip(),
+            vision.transforms.ToTensor(),
+            vision.transforms.Normalize(
+                (0.4914, 0.4822, 0.4465), (0.247, 0.243, 0.261)
+            ),
+        ]
+    )
+    dataset = vision.datasets.CIFAR10(
+        root=str(args.data_root),
+        train=True,
+        transform=transform,
+        download=args.download,
+    )
+    loader_options: dict[str, object] = {}
+    if args.workers:
+        loader_options = {
+            "multiprocessing_context": "spawn",
+            "prefetch_factor": 2,
+            "worker_init_fn": functools.partial(check_worker_affinity, selected),
+        }
+    loader = torch.utils.data.DataLoader(
+        dataset,
+        batch_size=args.batch_size,
+        shuffle=True,
+        drop_last=True,
+        num_workers=args.workers,
+        pin_memory=True,
+        generator=torch.Generator().manual_seed(args.seed),
+        **loader_options,
+    )
+    if args.warmup_steps + args.measured_steps > len(loader):
+        raise ValueError(
+            "warmup plus measurement must fit one full-batch dataset epoch"
+        )
+    model = vision.models.resnet18(weights=None, num_classes=10).cuda().train()
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
+    criterion = torch.nn.CrossEntropyLoss()
+    batches = iter(loader)
+    losses = []
+
+    def step() -> int:
+        images, targets = next(batches)
+        images = images.to("cuda", non_blocking=True)
+        targets = targets.to("cuda", non_blocking=True)
+        optimizer.zero_grad(set_to_none=True)
+        loss = criterion(model(images), targets)
+        loss.backward()
+        optimizer.step()
+        losses.append(loss.detach())
+        return int(images.shape[0])
+
+    properties = torch.cuda.get_device_properties(0)
+    memory_before = memory_snapshot()
+    smi_before = command_output(["nvidia-smi"])
+    torch.cuda.reset_peak_memory_stats()
+    measurement = measure_training_window(
+        step,
+        torch.cuda.synchronize,
+        warmup_steps=args.warmup_steps,
+        measured_steps=args.measured_steps,
+        batch_size=args.batch_size,
+    )
+    measured_losses = losses[args.warmup_steps :]
+    mean_loss = float(torch.stack(measured_losses).mean().item())
+    if not math.isfinite(mean_loss):
+        raise ValueError("nonfinite training loss; this run is not a valid profile")
+    payload = {
+        "schema_version": "0.1",
+        "run_id": args.run_id,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "workload": "torchvision-resnet18-cifar10-train-fp32",
+        "measurement": measurement.model_dump(mode="json"),
+        "mean_measured_training_loss": mean_loss,
+        "goodput_status": "unavailable: statistical efficiency has not been measured",
+        "settings": {
+            "batch_size": args.batch_size,
+            "seed": args.seed,
+            "data_loader_workers": args.workers,
+            "prefetch_factor": 2 if args.workers else None,
+            "torch_threads": 1,
+            "torch_interop_threads": 1,
+            "precision": "fp32",
+            "tf32": False,
+            "cudnn_benchmark": False,
+            "cudnn_deterministic": True,
+            "optimizer": "SGD",
+            "lr": 0.01,
+            "momentum": 0.9,
+            "pretrained_weights": None,
+            "data_root": str(args.data_root.resolve()),
+            "dataset_size": len(dataset),
+        },
+        "environment": {
+            "profiler_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "python": sys.version,
+            "torch": torch.__version__,
+            "torchvision": vision.__version__,
+            "cuda_runtime": torch.version.cuda,
+            "cudnn": torch.backends.cudnn.version(),
+            "kernel": platform.release(),
+            "gpu_name": properties.name,
+            "gpu_total_memory_bytes": properties.total_memory,
+            "gpu_peak_allocated_bytes": torch.cuda.max_memory_allocated(),
+            "gpu_peak_reserved_bytes": torch.cuda.max_memory_reserved(),
+            "available_cpu_affinity": available,
+            "selected_cpu_affinity": selected,
+            "cpu_topology": cpu_topology(selected),
+            "cpu_control": "logical CPU affinity, not quota or exclusive reservation",
+            "host_memory_limit_enforced_by_profiler": False,
+            "memory_before": memory_before,
+            "memory_after": memory_snapshot(),
+            "nvidia_smi_before": smi_before,
+            "nvidia_smi_after": command_output(["nvidia-smi"]),
+            "git_head": command_output(["git", "rev-parse", "HEAD"]),
+            "git_status": command_output(["git", "status", "--porcelain"]),
+        },
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("x", encoding="utf-8") as output:
+        json.dump(payload, output, indent=2, sort_keys=True, allow_nan=False)
+        output.write("\n")
+    print(args.output)
+    print(f"Measured throughput: {measurement.throughput_steps_per_second:.3f} steps/s")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

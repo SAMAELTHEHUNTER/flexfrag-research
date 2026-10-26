@@ -202,6 +202,16 @@ configurations are rejected. Separate IDs do not prove that the runs came
 from independent measurement campaigns. No unmeasured configuration is
 predicted by this check.
 
+### Collecting physical training throughput
+
+`python -m flexfrag.cli.profile_training` runs optional CUDA ResNet18/CIFAR-10
+training with logical CPU affinity, warmup and synchronized end-to-end timing.
+It records raw throughput and environment metadata. Goodput remains unknown
+until statistical efficiency is established. It does not export guessed rates
+into scenarios or modify scheduling. See `docs/pytorch-profiling.md` for the
+first runnable GPU command, resource-control limitations and repeat protocol.
+PyTorch is optional and is not added to the core simulator dependencies.
+
 ### Predicting unmeasured CPU allocations
 
 The CPU slice of Proposal(10), section 4-2(2), is available as a separate

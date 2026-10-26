@@ -38,3 +38,17 @@ calibrated uncertainty system or scheduler integration. Physical profile
 collection, controlled placement/sharing, independent validation, the remaining
 online heuristic work, named baselines, Kubernetes/PyTorch and physical
 evaluation remain open. See `cpu-profile-model.md` for precise scope.
+
+## Physical profiling continuation after 5cb26bc
+
+`cli/profile_training.py` adds a real CUDA training throughput collector for
+ResNet18/CIFAR-10, with fixed batch/worker settings, logical CPU affinity,
+spawned worker affinity checks, warmup and CUDA-synchronized wall timing.
+`experiments/training_measurement.py` provides independently tested timing and
+CPU-selection helpers. Optional GPU runtime pins are separate from core pins.
+Reports retain raw rates and environment information; unmeasured goodput is
+explicitly null. Affinity is not a CPU quota and host memory is not enforced.
+This advances profiling instrumentation, not measured model accuracy or the
+Kubernetes/PyTorch Distributed executor. Actual GPU runs, repeat campaigns,
+provenance-aware conversion, statistical efficiency, uncertainty and the
+remaining proposal obligations are still required. See `pytorch-profiling.md`.
