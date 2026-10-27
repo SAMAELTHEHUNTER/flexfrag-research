@@ -27,6 +27,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         output.write("\n")
     print(args.output)
     print(f"Integrity checks: {report['integrity_checks']}")
+    print(f"Timing mode: {report['timing_mode']}")
     print(f"Timing alignment warnings: {len(report['warnings'])}")
     validation = report["holdout_validation"]
     print(f"Holdout throughput MAPE: {validation['mape_percent']:.6f}%")

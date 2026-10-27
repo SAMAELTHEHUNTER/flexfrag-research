@@ -11,7 +11,11 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, model_validator
 
 from flexfrag.contracts import ContractModel
-from flexfrag.experiments.clock_measurement import TIMING_MODE, verify_window_timing
+from flexfrag.experiments.clock_measurement import (
+    RAW_TIMING_MODE,
+    SHARED_TIMING_MODES,
+    verify_window_timing,
+)
 from flexfrag.experiments.training_measurement import TrainingWindowMeasurement
 
 RunId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")]
@@ -32,7 +36,9 @@ class CampaignRun(ContractModel):
 
 class ProfileCampaignPlan(ContractModel):
     campaign_id: RunId
-    timing_mode: Literal["legacy_utc", "perf_counter_ns_v1"] = "legacy_utc"
+    timing_mode: Literal["legacy_utc", "perf_counter_ns_v1", "monotonic_raw_ns_v1"] = (
+        "legacy_utc"
+    )
     order_seed: int = Field(ge=0)
     repeats: int = Field(ge=1)
     data_root: str
@@ -76,12 +82,12 @@ def measurement_source_paths(timing_mode: str) -> tuple[str, ...]:
     )
     if timing_mode == "legacy_utc":
         return paths
-    if timing_mode == TIMING_MODE:
+    if timing_mode in SHARED_TIMING_MODES:
         return (*paths, "experiments/clock_measurement.py")
     raise ValueError("unsupported measurement timing mode")
 
 
-def source_hashes(timing_mode: str = TIMING_MODE) -> dict[str, str]:
+def source_hashes(timing_mode: str = RAW_TIMING_MODE) -> dict[str, str]:
     root = Path(__file__).resolve().parents[1]
     return {
         path: hashlib.sha256((root / path).read_bytes()).hexdigest()
@@ -123,7 +129,7 @@ def build_campaign_plan(
             )
     return ProfileCampaignPlan(
         campaign_id=campaign_id,
-        timing_mode="perf_counter_ns_v1",
+        timing_mode="monotonic_raw_ns_v1",
         data_root=str(data_root.resolve()),
         repeats=repeats,
         order_seed=order_seed,
@@ -172,7 +178,9 @@ def verify_campaign_report(
     run: CampaignRun,
     raw: Mapping[str, Any],
 ) -> tuple[object, ...]:
-    if plan.timing_mode == TIMING_MODE:
+    if plan.timing_mode in SHARED_TIMING_MODES:
+        if raw["clock_context"]["timing_mode"] != plan.timing_mode:
+            raise ValueError("profile clock does not match the predeclared plan")
         verify_window_timing(raw)
     measured = TrainingWindowMeasurement.model_validate(raw["measurement"])
     if (

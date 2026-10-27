@@ -17,6 +17,8 @@ from pydantic import Field, model_validator
 from flexfrag.contracts import ContractModel
 
 TIMING_MODE = "perf_counter_ns_v1"
+RAW_TIMING_MODE = "monotonic_raw_ns_v1"
+SHARED_TIMING_MODES = (TIMING_MODE, RAW_TIMING_MODE)
 
 
 class ClockReading(ContractModel):
@@ -25,10 +27,16 @@ class ClockReading(ContractModel):
     raw_ns: int | None = Field(default=None, ge=0, strict=True)
     read_completed_perf_counter_ns: int = Field(ge=0, strict=True)
 
+    read_completed_raw_ns: int | None = Field(default=None, ge=0, strict=True)
+
     @model_validator(mode="after")
     def ordered_capture(self) -> ClockReading:
         if self.read_completed_perf_counter_ns < self.perf_counter_ns:
             raise ValueError("performance counter moved backwards during capture")
+        if self.read_completed_raw_ns is not None and (
+            self.raw_ns is None or self.read_completed_raw_ns < self.raw_ns
+        ):
+            raise ValueError("RAW counter moved backwards or has no start reading")
         return self
 
     @property
@@ -36,26 +44,55 @@ class ClockReading(ContractModel):
         return datetime.fromtimestamp(self.utc_ns / 1e9, timezone.utc).isoformat()
 
 
-def capture_clock() -> ClockReading:
+def capture_clock(timing_mode: str = TIMING_MODE) -> ClockReading:
+    if timing_mode not in SHARED_TIMING_MODES:
+        raise ValueError("unsupported shared timing mode")
     started = time.perf_counter_ns()
-    utc = time.time_ns()
     raw = None
+    raw_end = None
     if hasattr(time, "CLOCK_MONOTONIC_RAW"):
         with suppress(OSError):
             raw = time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
-    return ClockReading(
+    utc = time.time_ns()
+    perf_end = time.perf_counter_ns()
+    if raw is not None:
+        with suppress(OSError):
+            raw_end = time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
+    reading = ClockReading(
         perf_counter_ns=started,
         utc_ns=utc,
         raw_ns=raw,
-        read_completed_perf_counter_ns=time.perf_counter_ns(),
+        read_completed_perf_counter_ns=perf_end,
+        read_completed_raw_ns=raw_end,
     )
+    # RAW mode has no silent fallback to adjusted monotonic time.
+    reference_bounds(reading, timing_mode)
+    return reading
 
 
-def clock_context() -> dict[str, Any]:
+def reference_bounds(reading: ClockReading, timing_mode: str) -> tuple[int, int]:
+    if timing_mode == TIMING_MODE:
+        return reading.perf_counter_ns, reading.read_completed_perf_counter_ns
+    if timing_mode == RAW_TIMING_MODE:
+        if reading.raw_ns is None or reading.read_completed_raw_ns is None:
+            raise ValueError("RAW timing requires both RAW capture boundaries")
+        return reading.raw_ns, reading.read_completed_raw_ns
+    raise ValueError("unsupported shared timing mode")
+
+
+def clock_context(timing_mode: str = TIMING_MODE) -> dict[str, Any]:
     """Conservative identity checks; neither identity nor RAW proves clock accuracy."""
     if platform.system() != "Linux":
         raise RuntimeError("shared campaign timing requires Linux")
+    if timing_mode not in SHARED_TIMING_MODES:
+        raise ValueError("unsupported shared timing mode")
     info = time.get_clock_info("perf_counter")
+    raw_resolution = None
+    if timing_mode == RAW_TIMING_MODE:
+        if not hasattr(time, "CLOCK_MONOTONIC_RAW"):
+            raise RuntimeError("Linux CLOCK_MONOTONIC_RAW is required; no fallback")
+        time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
+        raw_resolution = time.clock_getres(time.CLOCK_MONOTONIC_RAW)
     try:
         boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     except OSError:
@@ -65,14 +102,20 @@ def clock_context() -> dict[str, Any]:
     except OSError:
         time_namespace = None
     result = {
-        "timing_mode": TIMING_MODE,
+        "timing_mode": timing_mode,
         "boot_id": boot_id,
         "time_namespace": time_namespace,
         "shared_context_available": bool(boot_id and time_namespace),
-        "implementation": info.implementation,
-        "monotonic": info.monotonic,
-        "adjustable": info.adjustable,
-        "resolution_s": info.resolution,
+        "implementation": (
+            "clock_gettime(CLOCK_MONOTONIC_RAW)"
+            if timing_mode == RAW_TIMING_MODE
+            else info.implementation
+        ),
+        "monotonic": True if timing_mode == RAW_TIMING_MODE else info.monotonic,
+        "adjustable": False if timing_mode == RAW_TIMING_MODE else info.adjustable,
+        "resolution_s": raw_resolution
+        if raw_resolution is not None
+        else info.resolution,
     }
     validate_context(result, require_identity=False)
     return result
@@ -84,11 +127,15 @@ def validate_context(
     require_identity: bool = True,
 ) -> None:
     if (
-        context.get("timing_mode") != TIMING_MODE
+        context.get("timing_mode") not in SHARED_TIMING_MODES
         or context.get("monotonic") is not True
         or not context.get("implementation")
     ):
         raise ValueError("missing or unsupported shared clock context")
+    if context["timing_mode"] == RAW_TIMING_MODE and context["implementation"] != (
+        "clock_gettime(CLOCK_MONOTONIC_RAW)"
+    ):
+        raise ValueError("RAW mode requires the RAW clock implementation")
     if require_identity and (
         not context.get("boot_id") or not context.get("time_namespace")
     ):
@@ -97,19 +144,23 @@ def validate_context(
 
 def timing_pair(
     readings: Sequence[Mapping[str, Any]],
+    timing_mode: str = TIMING_MODE,
 ) -> tuple[ClockReading, ClockReading]:
     if len(readings) != 2:
         raise ValueError("exactly two clock boundary readings are required")
     start, end = (ClockReading.model_validate(item) for item in readings)
-    if end.perf_counter_ns <= start.read_completed_perf_counter_ns:
-        raise ValueError("performance-counter intervals must be ordered and positive")
+    _, start_end = reference_bounds(start, timing_mode)
+    end_start, _ = reference_bounds(end, timing_mode)
+    if end_start <= start_end:
+        raise ValueError("reference-clock intervals must be ordered and positive")
     return start, end
 
 
 def verify_window_timing(raw: Mapping[str, Any]) -> tuple[ClockReading, ClockReading]:
     validate_context(raw["clock_context"])
-    start, end = timing_pair(raw["measurement_clock_readings"])
-    elapsed = (end.perf_counter_ns - start.perf_counter_ns) / 1e9
+    mode = raw["clock_context"]["timing_mode"]
+    start, end = timing_pair(raw["measurement_clock_readings"], mode)
+    elapsed = (reference_bounds(end, mode)[0] - reference_bounds(start, mode)[0]) / 1e9
     if not math.isclose(
         elapsed, raw["measurement"]["elapsed_s"], rel_tol=1e-9, abs_tol=1e-6
     ):
@@ -129,22 +180,22 @@ def query_inside_window(
     if sample["clock_context"] != raw["clock_context"]:
         raise ValueError("telemetry and training clock contexts differ")
     left, right = verify_window_timing(raw)
-    start, end = timing_pair(sample["query_clock_readings"])
-    if (
-        previous_query_end_ns is not None
-        and start.perf_counter_ns < previous_query_end_ns
-    ):
-        raise ValueError("telemetry performance counter moved backwards")
+    mode = raw["clock_context"]["timing_mode"]
+    start, end = timing_pair(sample["query_clock_readings"], mode)
+    query_start, _ = reference_bounds(start, mode)
+    _, query_end = reference_bounds(end, mode)
+    if previous_query_end_ns is not None and query_start < previous_query_end_ns:
+        raise ValueError("telemetry reference counter moved backwards")
     if [start.utc_iso, end.utc_iso] != [
         sample["query_started_utc"],
         sample["query_ended_utc"],
     ]:
         raise ValueError("query UTC labels disagree with captured readings")
     inside = (
-        left.read_completed_perf_counter_ns <= start.perf_counter_ns
-        and end.read_completed_perf_counter_ns <= right.perf_counter_ns
+        reference_bounds(left, mode)[1] <= query_start
+        and query_end <= reference_bounds(right, mode)[0]
     )
-    return inside, end.read_completed_perf_counter_ns
+    return inside, query_end
 
 
 def compare_clocks(readings: Sequence[ClockReading]) -> dict[str, Any]:
@@ -166,6 +217,18 @@ def compare_clocks(readings: Sequence[ClockReading]) -> dict[str, Any]:
             + right.read_completed_perf_counter_ns
             - right.perf_counter_ns
         ) / 1e9
+        if (
+            left.raw_ns is not None
+            and left.read_completed_raw_ns is not None
+            and right.raw_ns is not None
+            and right.read_completed_raw_ns is not None
+        ):
+            uncertainty += (
+                left.read_completed_raw_ns
+                - left.raw_ns
+                + right.read_completed_raw_ns
+                - right.raw_ns
+            ) / 1e9
         # Diagnostic tolerances, not a certification of physical time accuracy.
         tolerance = max(0.01, 0.01 * perf) + uncertainty
         intervals.append(

@@ -391,3 +391,43 @@ def test_valid_utc_does_not_override_monotonic_outside_window(tmp_path: Path) ->
     path.write_text(json.dumps(sample) + "\n")
     with pytest.raises(ValueError, match="no fully contained"):
         analyze_campaign(root)
+
+
+def test_raw_campaign_scores_original_rates_despite_adjusted_clock_drift(
+    tmp_path: Path,
+) -> None:
+    root = fixture_campaign(tmp_path)
+    upgrade_to_shared_clock(root)
+    plan = json.loads((root / "plan.json").read_text())
+    plan["timing_mode"] = "monotonic_raw_ns_v1"
+    write(root / "plan.json", plan)
+    state = json.loads((root / "execution.json").read_text())
+    state["plan_sha256"] = digest(root / "plan.json")
+    for entry in state["completed_runs"]:
+        path = root / "profiles" / f"{entry['run_id']}.json"
+        raw = json.loads(path.read_text())
+        raw["clock_context"]["timing_mode"] = "monotonic_raw_ns_v1"
+        raw["clock_context"]["implementation"] = "clock_gettime(CLOCK_MONOTONIC_RAW)"
+        for reading in raw["measurement_clock_readings"]:
+            reading["read_completed_raw_ns"] = reading["raw_ns"] + 100
+            reading["perf_counter_ns"] = int(reading["raw_ns"] * 1.002)
+            reading["read_completed_perf_counter_ns"] = reading["perf_counter_ns"] + 100
+        write(path, raw)
+        entry["profile_sha256"] = digest(path)
+        telemetry = root / "telemetry" / f"{entry['run_id']}.jsonl"
+        sample = json.loads(telemetry.read_text())
+        sample["clock_context"] = raw["clock_context"]
+        for reading in sample["query_clock_readings"]:
+            reading["read_completed_raw_ns"] = reading["raw_ns"] + 100
+        telemetry.write_text(json.dumps(sample) + "\n")
+    write(root / "execution.json", state)
+    report = analyze_campaign(root)
+    assert report["holdout_validation"]["mape_percent"] == 0
+    assert all(r["elapsed_s"] == 100 for r in report["runs"])
+    assert all(
+        r["telemetry_alignment_method"] == "monotonic_raw_ns_v1" for r in report["runs"]
+    )
+    assert all(
+        r["clock_comparison"]["perf_elapsed_s"] == pytest.approx(100.2)
+        for r in report["runs"]
+    )

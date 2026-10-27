@@ -16,8 +16,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from flexfrag.experiments.clock_measurement import (
+    RAW_TIMING_MODE,
     capture_clock,
     clock_context,
+    reference_bounds,
     validate_context,
 )
 from flexfrag.experiments.training_measurement import (
@@ -112,7 +114,7 @@ def run_profile(
     available: tuple[int, ...],
     selected: tuple[int, ...],
 ) -> int:
-    timing_context = clock_context()
+    timing_context = clock_context(RAW_TIMING_MODE)
     validate_context(timing_context)
     try:
         torch = importlib.import_module("torch")
@@ -194,10 +196,10 @@ def run_profile(
     measurement_clock_readings: list[dict[str, object]] = []
 
     def measurement_clock() -> float:
-        reading = capture_clock()
+        reading = capture_clock(RAW_TIMING_MODE)
         measurement_bounds_utc.append(reading.utc_iso)
         measurement_clock_readings.append(reading.model_dump(mode="json"))
-        return reading.perf_counter_ns / 1e9
+        return reference_bounds(reading, RAW_TIMING_MODE)[0] / 1e9
 
     measurement = measure_training_window(
         step,
@@ -212,7 +214,7 @@ def run_profile(
     mean_loss = float(torch.stack(measured_losses).mean().item())
     if not math.isfinite(mean_loss):
         raise ValueError("nonfinite training loss; this run is not a valid profile")
-    if clock_context() != timing_context:
+    if clock_context(RAW_TIMING_MODE) != timing_context:
         raise ValueError("clock context changed during training")
     payload = {
         "schema_version": "0.1",

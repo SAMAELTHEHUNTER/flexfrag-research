@@ -615,3 +615,8 @@ New training/telemetry records use shared monotonic boundaries and clock-domain
 identity; old campaign data are preserved. See
 [shared-clock-timing.md](docs/shared-clock-timing.md) for archive compatibility,
 probe interpretation and the required WSL verification.
+
+New physical collection uses Linux `CLOCK_MONOTONIC_RAW` as the shared training/
+telemetry reference after a Windows/WSL consistency check. Archived UTC/performance-
+counter formats remain supported; missing RAW never silently falls back.
+See [raw-clock-timing.md](docs/raw-clock-timing.md) before a fresh RAW GPU pilot.

@@ -93,3 +93,13 @@ monotonic containment and checks identities/elapsed arithmetic; legacy campaign
 validity for item 2 and auditability for item 8. Actual WSL diagnosis and new GPU
 validation are pending; goodput, model generality and the remaining proposal
 obligations above are not completed. See `shared-clock-timing.md`.
+
+## RAW reference continuation after a7d680b
+
+The uploaded Windows/WSL clock comparison supports RAW over adjusted monotonic
+in that clock-only test. New training/telemetry collection and analysis use RAW
+elapsed and containment with explicit no-fallback guards, while both historical
+formats remain analyzable from matching archived sources. No old rates are
+corrected. This advances measurement validity for item 2; actual RAW GPU pilot
+qualification, independent workloads, uncertainty and all remaining physical
+scheduler evaluation obligations remain open. See `raw-clock-timing.md`.

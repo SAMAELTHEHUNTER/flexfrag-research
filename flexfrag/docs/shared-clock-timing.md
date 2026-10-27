@@ -114,3 +114,11 @@ CPU model after observing holdout errors.
 
 Official Python 3.10 clock semantics and diagnostic fields:
 https://docs.python.org/3.10/library/time.html
+
+## RAW reference continuation
+
+After the Windows/WSL host comparison, new collection uses `monotonic_raw_ns_v1`
+instead of the performance-counter reference described above. The old format is
+still supported for archived analysis. See [raw-clock-timing.md](raw-clock-timing.md)
+for the measured evidence, explicit no-fallback guard and the required RAW GPU
+pilot. UTC/RAW/performance-counter diagnostic readings remain available.

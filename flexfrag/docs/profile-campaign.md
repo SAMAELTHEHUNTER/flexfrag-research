@@ -128,3 +128,7 @@ labels and diagnostics. Old plans are not reusable after this source change.
 Run the clock-only probe and inspect its evidence before a fresh physical
 campaign; see [shared-clock-timing.md](shared-clock-timing.md). Historical campaign
 002 and its old analysis remain unchanged and must not be pooled with new data.
+
+New plans after the RAW-reference continuation use `monotonic_raw_ns_v1`.
+A new RAW GPU pilot must qualify collection before another full campaign;
+existing plans/rates must not be reused or pooled. See `raw-clock-timing.md`.

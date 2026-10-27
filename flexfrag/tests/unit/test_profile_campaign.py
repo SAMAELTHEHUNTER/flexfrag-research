@@ -21,12 +21,16 @@ from flexfrag.experiments.profile_campaign import (
 )
 
 
-def fake_clock_context() -> dict[str, Any]:
+def fake_clock_context(mode: str = "monotonic_raw_ns_v1") -> dict[str, Any]:
     return {
-        "timing_mode": "perf_counter_ns_v1",
+        "timing_mode": mode,
         "boot_id": "test-boot",
         "time_namespace": "time:[test]",
-        "implementation": "test-counter",
+        "implementation": (
+            "clock_gettime(CLOCK_MONOTONIC_RAW)"
+            if mode == "monotonic_raw_ns_v1"
+            else "test-counter"
+        ),
         "monotonic": True,
     }
 
@@ -44,7 +48,11 @@ def plan(tmp_path: Path) -> ProfileCampaignPlan:
 def raw_report(p: ProfileCampaignPlan, run: CampaignRun) -> dict[str, Any]:
     readings = [
         ClockReading(
-            perf_counter_ns=t, utc_ns=t, raw_ns=t, read_completed_perf_counter_ns=t + 1
+            perf_counter_ns=t,
+            utc_ns=t,
+            raw_ns=t,
+            read_completed_perf_counter_ns=t + 1,
+            read_completed_raw_ns=t + 1,
         )
         for t in (1_000_000_000, 101_000_000_000)
     ]
@@ -356,3 +364,15 @@ def test_campaign_runs_each_profile_once_and_stops_on_failure(
     assert len(invoked) == (1 if exit_code else 12)
     assert len(state["completed_runs"]) == (0 if exit_code else 12)
     assert len(cooldowns) == (0 if exit_code else 11)
+
+
+def test_new_campaign_requires_raw_clock_without_changing_the_cpu_split(
+    tmp_path: Path,
+) -> None:
+    p = plan(tmp_path)
+    assert p.timing_mode == "monotonic_raw_ns_v1"
+    raw = raw_report(p, p.runs[0])
+    verify_campaign_report(p, p.runs[0], raw)
+    raw["clock_context"]["timing_mode"] = "perf_counter_ns_v1"
+    with pytest.raises(ValueError, match="clock does not match"):
+        verify_campaign_report(p, p.runs[0], raw)

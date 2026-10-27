@@ -91,3 +91,8 @@ their five archived source hashes and approximate UTC selection, using the
 explicit archived source-root option after collector changes. The 002 results
 above are historical; no timestamps or rates are repaired by this upgrade.
 See [shared-clock-timing.md](shared-clock-timing.md) for the probe and limitations.
+
+The RAW-reference continuation after `a7d680b` adds `monotonic_raw_ns_v1` and
+reports each plan's timing mode. New-mode elapsed checks and query containment
+use RAW capture boundaries, without rescaling old reports. Both historical
+formats retain their original timing semantics; see `raw-clock-timing.md`.

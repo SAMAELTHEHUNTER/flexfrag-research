@@ -12,7 +12,8 @@ from pathlib import Path
 
 from flexfrag.cli.profile_training import command_output
 from flexfrag.experiments.clock_measurement import (
-    TIMING_MODE,
+    RAW_TIMING_MODE,
+    SHARED_TIMING_MODES,
     clock_context,
     validate_context,
 )
@@ -33,7 +34,7 @@ from flexfrag.experiments.profile_campaign import (
 
 
 def check_campaign_environment(plan: ProfileCampaignPlan) -> None:
-    validate_context(clock_context())
+    validate_context(clock_context(RAW_TIMING_MODE))
     if source_hashes() != plan.source_hashes:
         raise ValueError(
             "source changed since planning; create a new plan after committing"
@@ -119,10 +120,9 @@ def execute_campaign(plan_path: Path) -> int:
                     "telemetry has missing/invalid samples; retain this failed attempt"
                 )
             runtime = verify_campaign_report(plan, run, raw)
-            if (
-                plan.timing_mode == TIMING_MODE
-                and raw["clock_context"] != clock_context()
-            ):
+            if plan.timing_mode in SHARED_TIMING_MODES and raw[
+                "clock_context"
+            ] != clock_context(RAW_TIMING_MODE):
                 raise ValueError("training and collector clock contexts differ")
             if reference_runtime is None:
                 reference_runtime = runtime

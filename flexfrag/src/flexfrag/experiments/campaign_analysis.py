@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from flexfrag.experiments.clock_measurement import (
-    TIMING_MODE,
+    SHARED_TIMING_MODES,
     compare_clocks,
     query_inside_window,
     verify_window_timing,
@@ -198,7 +198,7 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
         start, end = map(timestamp, raw["measurement_bounds_utc"])
         wall = (end - start).total_seconds()
         elapsed = float(raw["measurement"]["elapsed_s"])
-        monotonic_mode = plan.timing_mode == TIMING_MODE
+        monotonic_mode = plan.timing_mode in SHARED_TIMING_MODES
         clock_comparison = None
         if monotonic_mode:
             clock_comparison = compare_clocks(verify_window_timing(raw))
@@ -288,7 +288,7 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
                 "telemetry_timestamp_anomalies": timestamp_anomalies,
                 "telemetry_alignment_certified": False,
                 "telemetry_alignment_method": (
-                    TIMING_MODE if monotonic_mode else "legacy_utc_approximate"
+                    plan.timing_mode if monotonic_mode else "legacy_utc_approximate"
                 ),
                 "monotonic_alignment_validated": monotonic_mode,
                 "clock_comparison": clock_comparison,
@@ -300,6 +300,7 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
     return {
         "schema_version": "0.1",
         "campaign_id": plan.campaign_id,
+        "timing_mode": plan.timing_mode,
         "measurement_git_head": plan.git_head,
         "analysis_source_sha256": digest(Path(__file__)),
         "integrity_checks": "passed",

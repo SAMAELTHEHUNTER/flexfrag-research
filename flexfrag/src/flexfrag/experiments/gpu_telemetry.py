@@ -13,6 +13,7 @@ from types import TracebackType
 from typing import Any
 
 from flexfrag.experiments.clock_measurement import (
+    RAW_TIMING_MODE,
     ClockReading,
     capture_clock,
     clock_context,
@@ -33,8 +34,8 @@ def utc_now() -> str:
 
 
 def query_timing(context: dict[str, Any], started: ClockReading) -> dict[str, object]:
-    ended = capture_clock()
-    if clock_context() != context:
+    ended = capture_clock(RAW_TIMING_MODE)
+    if clock_context(RAW_TIMING_MODE) != context:
         raise ValueError("clock context changed during GPU query")
     return {
         "clock_context": context,
@@ -49,8 +50,8 @@ def query_timing(context: dict[str, Any], started: ClockReading) -> dict[str, ob
 
 def sample_gpu() -> dict[str, object]:
     """Retain unsupported values and query failures rather than inventing metrics."""
-    context = clock_context()
-    started = capture_clock()
+    context = clock_context(RAW_TIMING_MODE)
+    started = capture_clock(RAW_TIMING_MODE)
     command = [
         "nvidia-smi",
         "--id=0",

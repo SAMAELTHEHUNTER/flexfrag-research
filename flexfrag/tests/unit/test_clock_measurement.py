@@ -142,3 +142,109 @@ def test_cli_writes_probe_once_and_never_imports_torch(
     assert data["environment"]["source_sha256"]
     with pytest.raises(FileExistsError):
         cli.main(["--output", str(output)])
+
+
+def raw_context() -> dict[str, Any]:
+    return {
+        **context(),
+        "timing_mode": cm.RAW_TIMING_MODE,
+        "implementation": "clock_gettime(CLOCK_MONOTONIC_RAW)",
+    }
+
+
+def raw_window() -> dict[str, Any]:
+    # RAW advances 100 seconds; adjusted monotonic advances 101 seconds.
+    readings = [
+        cm.ClockReading(
+            perf_counter_ns=10_000_000_000,
+            utc_ns=10_000_000_000,
+            raw_ns=10_000_000_000,
+            read_completed_perf_counter_ns=10_000_000_100,
+            read_completed_raw_ns=10_000_000_100,
+        ),
+        cm.ClockReading(
+            perf_counter_ns=111_000_000_000,
+            utc_ns=111_000_000_000,
+            raw_ns=110_000_000_000,
+            read_completed_perf_counter_ns=111_000_000_100,
+            read_completed_raw_ns=110_000_000_100,
+        ),
+    ]
+    return {
+        "clock_context": raw_context(),
+        "measurement_clock_readings": [r.model_dump() for r in readings],
+        "measurement_bounds_utc": [r.utc_iso for r in readings],
+        "measurement": {"elapsed_s": 100.0},
+    }
+
+
+def test_raw_window_uses_raw_elapsed_instead_of_adjusted_monotonic() -> None:
+    raw = raw_window()
+    left, right = cm.verify_window_timing(raw)
+    assert cm.reference_bounds(right, cm.RAW_TIMING_MODE)[0] == 110_000_000_000
+    assert right.perf_counter_ns - left.perf_counter_ns == 101_000_000_000
+    raw["measurement"]["elapsed_s"] = 101
+    with pytest.raises(ValueError, match="elapsed"):
+        cm.verify_window_timing(raw)
+
+
+@pytest.mark.parametrize("field", ["raw_ns", "read_completed_raw_ns"])
+def test_raw_window_has_no_fallback_to_available_performance_counter(
+    field: str,
+) -> None:
+    raw = raw_window()
+    raw["measurement_clock_readings"][0][field] = None
+    with pytest.raises(ValueError):
+        cm.verify_window_timing(raw)
+
+
+def test_raw_capture_brackets_all_diagnostic_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    perf = iter([100, 110])
+    raw = iter([20, 23])
+    monkeypatch.setattr(time, "perf_counter_ns", lambda: next(perf))
+    monkeypatch.setattr(time, "clock_gettime_ns", lambda clock: next(raw))
+    monkeypatch.setattr(time, "time_ns", lambda: 200)
+    captured = cm.capture_clock(cm.RAW_TIMING_MODE)
+    assert cm.reference_bounds(captured, cm.RAW_TIMING_MODE) == (20, 23)
+    assert captured.utc_ns == 200
+
+
+def test_raw_clock_unavailable_is_explicit_and_diagnostic_probe_stays_usable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delattr(time, "CLOCK_MONOTONIC_RAW")
+    with pytest.raises(RuntimeError, match="no fallback"):
+        cm.clock_context(cm.RAW_TIMING_MODE)
+    with pytest.raises(ValueError, match="RAW timing requires"):
+        cm.capture_clock(cm.RAW_TIMING_MODE)
+    assert cm.capture_clock().raw_ns is None
+
+
+def test_raw_query_selection_uses_raw_even_if_perf_is_outside() -> None:
+    raw = raw_window()
+    readings = [
+        cm.ClockReading(
+            perf_counter_ns=t,
+            utc_ns=t,
+            raw_ns=r,
+            read_completed_perf_counter_ns=t + 100,
+            read_completed_raw_ns=r + 100,
+        )
+        for t, r in [
+            (200_000_000_000, 20_000_000_000),
+            (201_000_000_000, 21_000_000_000),
+        ]
+    ]
+    sample = {
+        "clock_context": raw_context(),
+        "query_clock_readings": [r.model_dump() for r in readings],
+        "query_started_utc": readings[0].utc_iso,
+        "query_ended_utc": readings[1].utc_iso,
+    }
+    inside, end_ns = cm.query_inside_window(sample, raw)
+    assert inside
+    assert end_ns == 21_000_000_100
+    with pytest.raises(ValueError, match="reference counter"):
+        cm.query_inside_window(sample, raw, previous_query_end_ns=end_ns)
