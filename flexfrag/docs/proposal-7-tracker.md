@@ -20,6 +20,18 @@ The proposal excludes dynamic tensor/pipeline parallelism, inference
 scheduling and data-cache management from its core scope. The tiny scenarios
 use supplied rates, so no performance-improvement claim follows from them.
 
+## Controlled resource execution continuation
+
+`cli/profile_limited_training.py` launches one temporary systemd user service
+with CPU bandwidth and host-memory ceilings. `experiments/cgroup_limits.py`
+verifies local/ancestor limits before Torch import, worker inheritance and
+post-training counters, rejecting OOM or changed limits. Invocation, source
+hashes, logs and execution status are retained. User-supplied CPU throttling
+and isolated memory-OOM preflights passed; the integrated CUDA pilot remains
+unverified. This advances item 2 instrumentation, not a validated CPU/memory
+performance model. See `cgroup-training-profiling.md`. Affinity-only results
+remain a separate domain; goodput and scheduler improvements remain unmeasured.
+
 ## CPU model continuation after 2e75f4c
 
 Proposal(10), section 4-2(2), retains the low-overhead CPU/memory profiling

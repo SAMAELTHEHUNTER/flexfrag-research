@@ -14,7 +14,18 @@ import sys
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
+from flexfrag.experiments.cgroup_limits import (
+    LimitRequest,
+    current_cgroup,
+)
+from flexfrag.experiments.cgroup_limits import (
+    snapshot as cgroup_snapshot,
+)
+from flexfrag.experiments.cgroup_limits import (
+    summarize as summarize_cgroup,
+)
 from flexfrag.experiments.clock_measurement import (
     RAW_TIMING_MODE,
     capture_clock,
@@ -30,8 +41,12 @@ from flexfrag.experiments.training_measurement import (
 )
 
 
-def check_worker_affinity(expected: tuple[int, ...], worker_id: int) -> None:
+def check_worker_affinity(
+    expected: tuple[int, ...], worker_id: int, expected_cgroup: str | None = None
+) -> None:
     """Spawned data-loader workers must inherit the selected logical CPUs."""
+    if expected_cgroup is not None and current_cgroup() != expected_cgroup:
+        raise RuntimeError(f"data worker {worker_id} did not inherit cgroup")
     if tuple(sorted(os.sched_getaffinity(0))) != expected:
         raise RuntimeError(f"data worker {worker_id} did not inherit CPU affinity")
 
@@ -67,7 +82,7 @@ def cpu_topology(cpus: tuple[int, ...]) -> list[dict[str, str | int]]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Profile CUDA ResNet18/CIFAR10 training."
+        description="Profile CUDA ResNet18/CIFAR10 training.", allow_abbrev=False
     )
     parser.add_argument("--run-id", required=True)
     cpu_group = parser.add_mutually_exclusive_group(required=True)
@@ -82,7 +97,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--download", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--expected-cpu-quota-us", type=int)
+    parser.add_argument("--expected-memory-max-bytes", type=int)
     args = parser.parse_args(argv)
+    if (args.expected_cpu_quota_us is None) != (args.expected_memory_max_bytes is None):
+        raise ValueError("both expected cgroup limits must be supplied together")
+    if args.expected_cpu_quota_us is not None:
+        LimitRequest(args.expected_cpu_quota_us, args.expected_memory_max_bytes)
     if not args.run_id.strip():
         raise ValueError("run ID must not be empty")
     if args.batch_size < 2 or args.warmup_steps < 1 or args.measured_steps < 1:
@@ -114,6 +135,12 @@ def run_profile(
     available: tuple[int, ...],
     selected: tuple[int, ...],
 ) -> int:
+    request = (
+        LimitRequest(args.expected_cpu_quota_us, args.expected_memory_max_bytes)
+        if args.expected_cpu_quota_us is not None
+        else None
+    )
+    cgroup_before = cgroup_snapshot(request) if request is not None else None
     timing_context = clock_context(RAW_TIMING_MODE)
     validate_context(timing_context)
     try:
@@ -156,7 +183,11 @@ def run_profile(
         loader_options = {
             "multiprocessing_context": "spawn",
             "prefetch_factor": 2,
-            "worker_init_fn": functools.partial(check_worker_affinity, selected),
+            "worker_init_fn": functools.partial(
+                check_worker_affinity,
+                selected,
+                expected_cgroup=cgroup_before["cgroup"] if cgroup_before else None,
+            ),
         }
     loader = torch.utils.data.DataLoader(
         dataset,
@@ -216,7 +247,7 @@ def run_profile(
         raise ValueError("nonfinite training loss; this run is not a valid profile")
     if clock_context(RAW_TIMING_MODE) != timing_context:
         raise ValueError("clock context changed during training")
-    payload = {
+    payload: dict[str, Any] = {
         "schema_version": "0.1",
         "run_id": args.run_id,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
@@ -263,8 +294,13 @@ def run_profile(
             "available_cpu_affinity": available,
             "selected_cpu_affinity": selected,
             "cpu_topology": cpu_topology(selected),
-            "cpu_control": "logical CPU affinity, not quota or exclusive reservation",
-            "host_memory_limit_enforced_by_profiler": False,
+            "cpu_control": (
+                "cgroup v2 CPU bandwidth ceiling plus logical CPU affinity"
+                if request is not None
+                else "logical CPU affinity, not quota or exclusive reservation"
+            ),
+            "host_memory_limit_enforced_by_profiler": request is not None,
+            "resource_control": None,
             "memory_before": memory_before,
             "memory_after": memory_snapshot(),
             "nvidia_smi_before": smi_before,
@@ -273,6 +309,10 @@ def run_profile(
             "git_status": command_output(["git", "status", "--porcelain"]),
         },
     }
+    if request is not None and cgroup_before is not None:
+        payload["environment"]["resource_control"] = summarize_cgroup(
+            cgroup_before, cgroup_snapshot(request)
+        )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as output:
         json.dump(payload, output, indent=2, sort_keys=True, allow_nan=False)

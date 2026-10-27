@@ -12,6 +12,10 @@ The project combines concepts from:
 The upstream repositories remain pinned and unmodified. FlexFrag uses normalized
 contracts and adapters instead of directly merging their source code.
 
+For a single CUDA pilot with verified cgroup CPU bandwidth and charged
+host-memory ceilings, see [cgroup training profiling](docs/cgroup-training-profiling.md).
+This is separate from the earlier affinity-only campaign.
+
 ## Planned capabilities
 
 - Heterogeneous GPU types and placement configurations
