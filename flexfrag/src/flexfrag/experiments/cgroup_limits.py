@@ -17,6 +17,8 @@ class LimitRequest:
     def __post_init__(self) -> None:
         if self.cpu_quota_us < 1000 or self.memory_max_bytes < 64 * 1024**2:
             raise ValueError("quota >= 1000 us and memory >= 64 MiB required")
+        if self.cpu_quota_us % 1000:
+            raise ValueError("CPU quota must be a multiple of 1000 us (whole percent)")
         if self.cpu_period_us != 100_000:
             raise ValueError("only the fixed 100000 us period is supported")
 

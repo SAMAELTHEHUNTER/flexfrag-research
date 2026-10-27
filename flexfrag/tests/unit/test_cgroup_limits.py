@@ -147,7 +147,7 @@ def test_launcher_uses_venv_literal_arguments_and_fixed_limits(
     monkeypatch.setattr(sys, "executable", "/venv/bin/python")
     output = tmp_path / "literal-$HOME.json"
     command = profile_limited_training.build_command(
-        LimitRequest(100001, 512 * 1024**2),
+        LimitRequest(100000, 512 * 1024**2),
         ["--run-id", "literal-$HOME"],
         output,
         "unique.service",
@@ -155,7 +155,7 @@ def test_launcher_uses_venv_literal_arguments_and_fixed_limits(
     )
     assert "--expand-environment=no" in command
     assert "/venv/bin/python" in command
-    assert "CPUQuota=100.001%" in command
+    assert "CPUQuota=100%" in command
     assert "MemoryMax=536870912" in command
     assert "literal-$HOME" in command
     assert command[-1] == str(output)
@@ -233,3 +233,9 @@ def test_failed_service_retains_attempt_and_stops_owned_unit(
                 "test",
             ]
         )
+
+
+@pytest.mark.parametrize("quota", [1001, 10001, 100001])
+def test_reject_fractional_percent_cpu_quota(quota: int) -> None:
+    with pytest.raises(ValueError, match="whole percent"):
+        LimitRequest(quota, 512 * 1024**2)

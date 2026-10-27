@@ -67,7 +67,7 @@ def build_command(
             command.append(f"--setenv={name}={os.environ[name]}")
     for setting in (
         "CPUAccounting=yes",
-        f"CPUQuota={request.cpu_quota_us / 1000:.3f}%",
+        f"CPUQuota={request.cpu_quota_us // 1000}%",
         "CPUQuotaPeriodSec=100ms",
         "MemoryAccounting=yes",
         f"MemoryMax={request.memory_max_bytes}",
