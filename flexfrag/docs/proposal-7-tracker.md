@@ -27,8 +27,10 @@ with CPU bandwidth and host-memory ceilings. `experiments/cgroup_limits.py`
 verifies local/ancestor limits before Torch import, worker inheritance and
 post-training counters, rejecting OOM or changed limits. Invocation, source
 hashes, logs and execution status are retained. User-supplied CPU throttling
-and isolated memory-OOM preflights passed; the integrated CUDA pilot remains
-unverified. This advances item 2 instrumentation, not a validated CPU/memory
+and isolated memory-OOM preflights passed. The uploaded integrated CUDA pilot
+002 at `e25e7b0` was verified, including RAW timing, source hashes and cgroup
+counters. It has no memory-cap/OOM events, but incomplete memory/GPU diagnostics;
+the diagnostic additions require pilot 003. See `cgroup-pilot-002-review.md`. This advances item 2 instrumentation, not a validated CPU/memory
 performance model. See `cgroup-training-profiling.md`. Affinity-only results
 remain a separate domain; goodput and scheduler improvements remain unmeasured.
 

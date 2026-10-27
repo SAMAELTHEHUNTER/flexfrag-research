@@ -45,6 +45,16 @@ def counters(path: Path) -> dict[str, int]:
     return result
 
 
+def memory_diagnostics(group: Path) -> dict[str, Any]:
+    """Keep kernel memory categories and PSI text without adding overlapping fields."""
+    stat = group / "memory.stat"
+    pressure = group / "memory.pressure"
+    return {
+        "memory_stat": counters(stat) if stat.exists() else None,
+        "memory_pressure": pressure.read_text().strip() if pressure.exists() else None,
+    }
+
+
 def snapshot(
     request: LimitRequest,
     *,
@@ -109,6 +119,7 @@ def snapshot(
         "limits_and_ancestors": records,
         "cpu_stat": cpu,
         "memory_events": events,
+        **memory_diagnostics(group),
         "memory_current_bytes": int((group / "memory.current").read_text()),
         "memory_peak_bytes": int((group / "memory.peak").read_text()),
         "memory_swap_current_bytes": int((group / "memory.swap.current").read_text()),

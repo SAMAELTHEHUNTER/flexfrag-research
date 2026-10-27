@@ -9,6 +9,7 @@ import math
 import os
 import platform
 import random
+import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -57,6 +58,35 @@ def command_output(command: list[str]) -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return result.stdout.strip() if result.returncode == 0 else None
+
+
+def nvidia_smi_snapshot() -> dict[str, Any]:
+    """Retain diagnostics and use the documented WSL path when PATH lacks SMI."""
+    executable = shutil.which("nvidia-smi") or "/usr/lib/wsl/lib/nvidia-smi"
+    command = [executable]
+    record: dict[str, Any] = {
+        "command": command,
+        "returncode": None,
+        "stdout": None,
+        "stderr": None,
+        "error": None,
+    }
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        record["error"] = f"{type(error).__name__}: {error}"
+    else:
+        record.update(
+            returncode=result.returncode,
+            stdout=result.stdout.strip(),
+            stderr=result.stderr.strip(),
+        )
+    return record
+
+
+def successful_command_stdout(record: dict[str, Any]) -> str | None:
+    value = record["stdout"]
+    return str(value) if record["returncode"] == 0 and value is not None else None
 
 
 def memory_snapshot() -> dict[str, int]:
@@ -221,7 +251,7 @@ def run_profile(
 
     properties = torch.cuda.get_device_properties(0)
     memory_before = memory_snapshot()
-    smi_before = command_output(["nvidia-smi"])
+    smi_before = nvidia_smi_snapshot()
     torch.cuda.reset_peak_memory_stats()
     measurement_bounds_utc: list[str] = []
     measurement_clock_readings: list[dict[str, object]] = []
@@ -247,6 +277,7 @@ def run_profile(
         raise ValueError("nonfinite training loss; this run is not a valid profile")
     if clock_context(RAW_TIMING_MODE) != timing_context:
         raise ValueError("clock context changed during training")
+    smi_after = nvidia_smi_snapshot()
     payload: dict[str, Any] = {
         "schema_version": "0.1",
         "run_id": args.run_id,
@@ -303,8 +334,9 @@ def run_profile(
             "resource_control": None,
             "memory_before": memory_before,
             "memory_after": memory_snapshot(),
-            "nvidia_smi_before": smi_before,
-            "nvidia_smi_after": command_output(["nvidia-smi"]),
+            "nvidia_smi_before": successful_command_stdout(smi_before),
+            "nvidia_smi_after": successful_command_stdout(smi_after),
+            "nvidia_smi_diagnostics": {"before": smi_before, "after": smi_after},
             "git_head": command_output(["git", "rev-parse", "HEAD"]),
             "git_status": command_output(["git", "status", "--porcelain"]),
         },

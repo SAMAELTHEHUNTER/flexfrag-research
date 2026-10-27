@@ -95,6 +95,18 @@ Inspect the record, memory pressure and throttling before fixing a new protocol.
 The existing affinity-only campaign analyzer is not a quota/memory campaign
 analyzer; do not feed these records into it or the simulator's goodput model.
 
+## Pilot verification checkpoint
+
+The integrated pilot at clean revision `e25e7b0` completed on the user GPU.
+Its uploaded evidence, RAW arithmetic, source hashes and cgroup counter summary
+were independently checked. See `cgroup-pilot-002-review.md`. CPU throttling
+was observed without OOM; charged memory peaked at 3.7617 GiB under a 4 GiB cap.
+The pilot lacked a memory category breakdown and both SMI snapshots were null.
+The next instrumentation adds keyed memory statistics/PSI and explicit SMI
+error records with a documented WSL executable fallback. Pilot 003 must verify
+these additions before a quota/memory campaign is specified. This is not a
+completed performance model or a scheduler result.
+
 ## Interpretation and remaining work
 
 CPU quota is an aggregate bandwidth **ceiling**, not an exclusive reservation
