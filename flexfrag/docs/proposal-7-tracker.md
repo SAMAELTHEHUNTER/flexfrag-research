@@ -82,3 +82,14 @@ queries; rates are retained, telemetry alignment is not certified, and no
 scheduler improvement or calibrated uncertainty follows. Monotonic telemetry
 alignment and clock diagnosis precede further physical profiling. See
 `campaign-analysis.md`; the remaining proposal obligations above still apply.
+
+## Shared timing continuation after f220442
+
+Training/query boundaries now retain shared performance-counter readings, UTC,
+optional RAW readings and boot/time-namespace identity. A clock-only CLI reports
+clock disagreements before further physical work. New-plan analysis uses only
+monotonic containment and checks identities/elapsed arithmetic; legacy campaign
+002 is retained with its original warnings and rates. This improves measurement
+validity for item 2 and auditability for item 8. Actual WSL diagnosis and new GPU
+validation are pending; goodput, model generality and the remaining proposal
+obligations above are not completed. See `shared-clock-timing.md`.

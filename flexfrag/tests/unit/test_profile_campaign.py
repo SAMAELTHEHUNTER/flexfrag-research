@@ -10,6 +10,7 @@ import pytest
 
 from flexfrag.cli import profile_campaign as cli
 from flexfrag.experiments import gpu_telemetry as gpu
+from flexfrag.experiments.clock_measurement import ClockReading
 from flexfrag.experiments.profile_campaign import (
     POINTS,
     CampaignRun,
@@ -20,14 +21,38 @@ from flexfrag.experiments.profile_campaign import (
 )
 
 
+def fake_clock_context() -> dict[str, Any]:
+    return {
+        "timing_mode": "perf_counter_ns_v1",
+        "boot_id": "test-boot",
+        "time_namespace": "time:[test]",
+        "implementation": "test-counter",
+        "monotonic": True,
+    }
+
+
+@pytest.fixture(autouse=True)
+def isolated_clock_context(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gpu, "clock_context", fake_clock_context)
+    monkeypatch.setattr(cli, "clock_context", fake_clock_context)
+
+
 def plan(tmp_path: Path) -> ProfileCampaignPlan:
     return build_campaign_plan("test-campaign", tmp_path / "dataset", "head")
 
 
 def raw_report(p: ProfileCampaignPlan, run: CampaignRun) -> dict[str, Any]:
+    readings = [
+        ClockReading(
+            perf_counter_ns=t, utc_ns=t, raw_ns=t, read_completed_perf_counter_ns=t + 1
+        )
+        for t in (1_000_000_000, 101_000_000_000)
+    ]
     return {
         "run_id": run.run_id,
-        "measurement_bounds_utc": ["start", "end"],
+        "clock_context": fake_clock_context(),
+        "measurement_clock_readings": [r.model_dump() for r in readings],
+        "measurement_bounds_utc": [r.utc_iso for r in readings],
         "measurement": {
             "warmup_steps": p.warmup_steps,
             "measured_steps": p.measured_steps,

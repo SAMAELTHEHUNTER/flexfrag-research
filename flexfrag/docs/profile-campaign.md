@@ -119,3 +119,12 @@ prior profiler implementation and equality with tested changed files were
 also checked. No real GPU campaign, commit or push was performed here.
 
 NVIDIA query reference: https://docs.nvidia.com/deploy/nvidia-smi/index.html
+
+## Shared-clock continuation after f220442
+
+Future plans use `perf_counter_ns_v1`, with monotonic training/query boundaries,
+boot/time-namespace identity and an additional source hash. UTC is retained for
+labels and diagnostics. Old plans are not reusable after this source change.
+Run the clock-only probe and inspect its evidence before a fresh physical
+campaign; see [shared-clock-timing.md](shared-clock-timing.md). Historical campaign
+002 and its old analysis remain unchanged and must not be pooled with new data.

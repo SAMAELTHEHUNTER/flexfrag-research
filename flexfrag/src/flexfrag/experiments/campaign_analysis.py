@@ -11,10 +11,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from flexfrag.experiments.clock_measurement import (
+    TIMING_MODE,
+    compare_clocks,
+    query_inside_window,
+    verify_window_timing,
+)
 from flexfrag.experiments.gpu_telemetry import telemetry_readable
 from flexfrag.experiments.profile_campaign import (
     ProfileCampaignPlan,
-    source_hashes,
+    measurement_source_paths,
     verify_campaign_report,
 )
 
@@ -127,11 +133,11 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
     entries = state["completed_runs"]
     if [r["run_id"] for r in entries] != [r.run_id for r in plan.runs]:
         raise ValueError("execution must match the complete planned order")
-    expected_sources = source_hashes()
-    if source_root is not None:
-        expected_sources = {
-            name: digest(source_root / name) for name in expected_sources
-        }
+    measurement_root = source_root or Path(__file__).resolve().parents[1]
+    expected_sources = {
+        name: digest(measurement_root / name)
+        for name in measurement_source_paths(plan.timing_mode)
+    }
     if plan.source_hashes != expected_sources:
         raise ValueError("measurement source hashes mismatch; supply archived source")
     expected_names = {r.run_id for r in plan.runs}
@@ -192,8 +198,14 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
         start, end = map(timestamp, raw["measurement_bounds_utc"])
         wall = (end - start).total_seconds()
         elapsed = float(raw["measurement"]["elapsed_s"])
-        if wall <= 0:
-            raise ValueError("UTC measurement bounds are not ordered")
+        monotonic_mode = plan.timing_mode == TIMING_MODE
+        clock_comparison = None
+        if monotonic_mode:
+            clock_comparison = compare_clocks(verify_window_timing(raw))
+            if clock_comparison["raw_discrepancy_intervals"]:
+                warnings.append(f"{run.run_id}: RAW/performance counter discrepancy")
+        elif wall <= 0:
+            raise ValueError("legacy UTC measurement bounds are not ordered")
         delta = wall - elapsed
         # A diagnostic threshold, not a prespecified experimental acceptance rule.
         timing_warning = abs(delta) > max(0.1, 0.01 * elapsed)
@@ -207,6 +219,7 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
         ]
         measured = []
         previous_end = None
+        previous_query_end_ns = None
         timestamp_anomalies = []
         for sample in samples:
             if sample.get("returncode") != 0 or not telemetry_readable(sample):
@@ -232,7 +245,15 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
                 or sample["values"]["name"] != raw["environment"]["gpu_name"]
             ):
                 raise ValueError("telemetry GPU identity mismatch")
-            if not reversed_query and start <= query_start and query_end <= end:
+            if monotonic_mode:
+                inside, previous_query_end_ns = query_inside_window(
+                    sample, raw, previous_query_end_ns
+                )
+            else:
+                inside = (
+                    not reversed_query and start <= query_start and query_end <= end
+                )
+            if inside:
                 measured.append(sample)
         if timestamp_anomalies:
             warnings.append(f"{run.run_id}: backward UTC telemetry timestamps")
@@ -266,6 +287,11 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
                 "timing_alignment_warning": timing_warning,
                 "telemetry_timestamp_anomalies": timestamp_anomalies,
                 "telemetry_alignment_certified": False,
+                "telemetry_alignment_method": (
+                    TIMING_MODE if monotonic_mode else "legacy_utc_approximate"
+                ),
+                "monotonic_alignment_validated": monotonic_mode,
+                "clock_comparison": clock_comparison,
                 "telemetry_total_samples": len(samples),
                 "telemetry_measured_samples": len(measured),
                 "telemetry_sample_summaries": telemetry,
@@ -297,7 +323,7 @@ def analyze_campaign(root: Path, source_root: Path | None = None) -> dict[str, A
         "limitations": [
             "One workload/GPU/batch; three paired seeds are not independent clusters.",
             "SD/range describe repeats, not calibrated confidence intervals.",
-            "Telemetry summaries are sample-weighted and approximately UTC-aligned.",
+            "Telemetry is sample-weighted; inspect each run's alignment method.",
             "UTC/monotonic discrepancies have unknown cause; no rates corrected.",
             "No proof of stationarity, absence of throttling or host-memory isolation.",
             "Telemetry/log hashes are computed at analysis, not collection.",

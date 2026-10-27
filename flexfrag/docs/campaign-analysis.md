@@ -80,3 +80,14 @@ named baselines, Kubernetes/PyTorch Distributed execution and physical heterogen
 multi-node evaluation. A near-flat CPU curve for ResNet18/CIFAR10 does not establish
 a useful model for CPU-sensitive workloads. Holdout results must not tune this
 model and then be reused as independent evaluation.
+
+## New timing mode after f220442
+
+New plans explicitly declare `perf_counter_ns_v1`; the analyzer validates ordered
+monotonic query/training readings and matching clock identities, and selects
+queries using those readings even if UTC reverses. New-format data cannot fall
+back to UTC selection when monotonic metadata is missing. Legacy plans retain
+their five archived source hashes and approximate UTC selection, using the
+explicit archived source-root option after collector changes. The 002 results
+above are historical; no timestamps or rates are repaired by this upgrade.
+See [shared-clock-timing.md](shared-clock-timing.md) for the probe and limitations.

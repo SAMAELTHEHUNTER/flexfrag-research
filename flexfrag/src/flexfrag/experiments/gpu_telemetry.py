@@ -10,6 +10,13 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from types import TracebackType
+from typing import Any
+
+from flexfrag.experiments.clock_measurement import (
+    ClockReading,
+    capture_clock,
+    clock_context,
+)
 
 GPU_FIELDS = (
     "index",
@@ -25,9 +32,25 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def query_timing(context: dict[str, Any], started: ClockReading) -> dict[str, object]:
+    ended = capture_clock()
+    if clock_context() != context:
+        raise ValueError("clock context changed during GPU query")
+    return {
+        "clock_context": context,
+        "query_clock_readings": [
+            started.model_dump(mode="json"),
+            ended.model_dump(mode="json"),
+        ],
+        "query_started_utc": started.utc_iso,
+        "query_ended_utc": ended.utc_iso,
+    }
+
+
 def sample_gpu() -> dict[str, object]:
     """Retain unsupported values and query failures rather than inventing metrics."""
-    started = utc_now()
+    context = clock_context()
+    started = capture_clock()
     command = [
         "nvidia-smi",
         "--id=0",
@@ -38,12 +61,12 @@ def sample_gpu() -> dict[str, object]:
         result = subprocess.run(command, capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired) as error:
         return {
-            "query_started_utc": started,
-            "query_ended_utc": utc_now(),
+            **query_timing(context, started),
             "error": str(error),
             "returncode": None,
             "values": None,
         }
+    timing = query_timing(context, started)
     rows = list(csv.reader(io.StringIO(result.stdout)))
     values = None
     if result.returncode == 0 and len(rows) == 1 and len(rows[0]) == len(GPU_FIELDS):
@@ -51,8 +74,7 @@ def sample_gpu() -> dict[str, object]:
             zip(GPU_FIELDS, (field.strip() for field in rows[0]), strict=True)
         )
     return {
-        "query_started_utc": started,
-        "query_ended_utc": utc_now(),
+        **timing,
         "returncode": result.returncode,
         "stdout": result.stdout,
         "stderr": result.stderr,

@@ -11,11 +11,15 @@ import platform
 import random
 import subprocess
 import sys
-import time
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
+from flexfrag.experiments.clock_measurement import (
+    capture_clock,
+    clock_context,
+    validate_context,
+)
 from flexfrag.experiments.training_measurement import (
     cycle_training_batches,
     measure_training_window,
@@ -108,6 +112,8 @@ def run_profile(
     available: tuple[int, ...],
     selected: tuple[int, ...],
 ) -> int:
+    timing_context = clock_context()
+    validate_context(timing_context)
     try:
         torch = importlib.import_module("torch")
         vision = importlib.import_module("torchvision")
@@ -185,11 +191,13 @@ def run_profile(
     smi_before = command_output(["nvidia-smi"])
     torch.cuda.reset_peak_memory_stats()
     measurement_bounds_utc: list[str] = []
+    measurement_clock_readings: list[dict[str, object]] = []
 
     def measurement_clock() -> float:
-        value = time.perf_counter()
-        measurement_bounds_utc.append(datetime.now(timezone.utc).isoformat())
-        return value
+        reading = capture_clock()
+        measurement_bounds_utc.append(reading.utc_iso)
+        measurement_clock_readings.append(reading.model_dump(mode="json"))
+        return reading.perf_counter_ns / 1e9
 
     measurement = measure_training_window(
         step,
@@ -204,6 +212,8 @@ def run_profile(
     mean_loss = float(torch.stack(measured_losses).mean().item())
     if not math.isfinite(mean_loss):
         raise ValueError("nonfinite training loss; this run is not a valid profile")
+    if clock_context() != timing_context:
+        raise ValueError("clock context changed during training")
     payload = {
         "schema_version": "0.1",
         "run_id": args.run_id,
@@ -211,6 +221,8 @@ def run_profile(
         "workload": "torchvision-resnet18-cifar10-train-fp32",
         "measurement": measurement.model_dump(mode="json"),
         "measurement_bounds_utc": measurement_bounds_utc,
+        "clock_context": timing_context,
+        "measurement_clock_readings": measurement_clock_readings,
         "mean_measured_training_loss": mean_loss,
         "goodput_status": "unavailable: statistical efficiency has not been measured",
         "settings": {

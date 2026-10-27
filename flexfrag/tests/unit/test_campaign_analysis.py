@@ -11,7 +11,7 @@ from flexfrag.experiments.campaign_analysis import (
     digest,
     evaluate_holdout,
 )
-from flexfrag.experiments.profile_campaign import build_campaign_plan
+from flexfrag.experiments.profile_campaign import build_campaign_plan, source_hashes
 
 
 def write(path: Path, data: Any) -> None:
@@ -24,6 +24,12 @@ def fixture_campaign(tmp_path: Path) -> Path:
     for directory in ("profiles", "telemetry", "logs"):
         (root / directory).mkdir()
     p = build_campaign_plan("test-campaign", tmp_path / "dataset", "head", repeats=2)
+    p = p.model_copy(
+        update={
+            "timing_mode": "legacy_utc",
+            "source_hashes": source_hashes("legacy_utc"),
+        }
+    )
     (root / "plan.json").write_text(p.model_dump_json())
     entries = []
     sample = {
@@ -262,6 +268,126 @@ def test_empty_measured_telemetry_is_rejected(tmp_path: Path) -> None:
     sample = json.loads(path.read_text())
     sample["query_started_utc"] = "2026-10-26T01:00:00+00:00"
     sample["query_ended_utc"] = "2026-10-26T01:00:01+00:00"
+    path.write_text(json.dumps(sample) + "\n")
+    with pytest.raises(ValueError, match="no fully contained"):
+        analyze_campaign(root)
+
+
+def upgrade_to_shared_clock(root: Path) -> None:
+    from flexfrag.experiments.clock_measurement import ClockReading
+
+    def reading(perf: int, utc: int) -> ClockReading:
+        return ClockReading(
+            perf_counter_ns=perf,
+            utc_ns=utc,
+            raw_ns=perf,
+            read_completed_perf_counter_ns=perf + 100,
+        )
+
+    context = {
+        "timing_mode": "perf_counter_ns_v1",
+        "boot_id": "boot",
+        "time_namespace": "time:[test]",
+        "implementation": "counter",
+        "monotonic": True,
+    }
+    p = json.loads((root / "plan.json").read_text())
+    p["timing_mode"] = "perf_counter_ns_v1"
+    p["source_hashes"] = source_hashes()
+    write(root / "plan.json", p)
+    state = json.loads((root / "execution.json").read_text())
+    state["plan_sha256"] = digest(root / "plan.json")
+    for entry in state["completed_runs"]:
+        path = root / "profiles" / f"{entry['run_id']}.json"
+        raw = json.loads(path.read_text())
+        # UTC goes backwards across training; perf remains an exact 100 seconds.
+        boundaries = [
+            reading(1_000_000_000, 100_000_000_000),
+            reading(101_000_000_000, 95_000_000_000),
+        ]
+        raw["clock_context"] = context
+        raw["measurement_clock_readings"] = [r.model_dump() for r in boundaries]
+        raw["measurement_bounds_utc"] = [r.utc_iso for r in boundaries]
+        write(path, raw)
+        entry["profile_sha256"] = digest(path)
+        telemetry = root / "telemetry" / f"{entry['run_id']}.jsonl"
+        sample = json.loads(telemetry.read_text())
+        query = [
+            reading(11_000_000_000, 110_000_000_000),
+            reading(12_000_000_000, 109_000_000_000),
+        ]
+        sample["clock_context"] = context
+        sample["query_clock_readings"] = [r.model_dump() for r in query]
+        sample["query_started_utc"], sample["query_ended_utc"] = [
+            r.utc_iso for r in query
+        ]
+        telemetry.write_text(json.dumps(sample) + "\n")
+    write(root / "execution.json", state)
+
+
+def test_shared_monotonic_alignment_survives_backward_utc(tmp_path: Path) -> None:
+    root = fixture_campaign(tmp_path)
+    upgrade_to_shared_clock(root)
+    report = analyze_campaign(root)
+    assert all(r["monotonic_alignment_validated"] for r in report["runs"])
+    assert all(r["telemetry_measured_samples"] == 1 for r in report["runs"])
+    assert all(r["utc_interval_s"] == -5 for r in report["runs"])
+    assert all(r["elapsed_s"] == 100 for r in report["runs"])
+    assert report["holdout_validation"]["mape_percent"] == 0
+
+
+@pytest.mark.parametrize("field", ["boot_id", "time_namespace"])
+def test_shared_alignment_rejects_other_clock_domain(
+    tmp_path: Path, field: str
+) -> None:
+    root = fixture_campaign(tmp_path)
+    upgrade_to_shared_clock(root)
+    path = next((root / "telemetry").glob("*.jsonl"))
+    sample = json.loads(path.read_text())
+    sample["clock_context"][field] = "another"
+    path.write_text(json.dumps(sample) + "\n")
+    with pytest.raises(ValueError, match="contexts differ"):
+        analyze_campaign(root)
+
+
+def test_new_plan_requires_monotonic_metadata_and_never_falls_back_to_utc(
+    tmp_path: Path,
+) -> None:
+    root = fixture_campaign(tmp_path)
+    upgrade_to_shared_clock(root)
+    path = next((root / "telemetry").glob("*.jsonl"))
+    sample = json.loads(path.read_text())
+    del sample["query_clock_readings"]
+    path.write_text(json.dumps(sample) + "\n")
+    with pytest.raises(KeyError):
+        analyze_campaign(root)
+
+
+def test_monotonic_elapsed_corruption_is_rejected_even_after_rehash(
+    tmp_path: Path,
+) -> None:
+    root = fixture_campaign(tmp_path)
+    upgrade_to_shared_clock(root)
+    state = json.loads((root / "execution.json").read_text())
+    entry = state["completed_runs"][0]
+    path = root / "profiles" / f"{entry['run_id']}.json"
+    raw = json.loads(path.read_text())
+    raw["measurement_clock_readings"][1]["perf_counter_ns"] -= 1_000_000
+    write(path, raw)
+    entry["profile_sha256"] = digest(path)
+    write(root / "execution.json", state)
+    with pytest.raises(ValueError, match="elapsed"):
+        analyze_campaign(root)
+
+
+def test_valid_utc_does_not_override_monotonic_outside_window(tmp_path: Path) -> None:
+    root = fixture_campaign(tmp_path)
+    upgrade_to_shared_clock(root)
+    path = next((root / "telemetry").glob("*.jsonl"))
+    sample = json.loads(path.read_text())
+    for index, reading in enumerate(sample["query_clock_readings"]):
+        reading["perf_counter_ns"] = (201 + index) * 1_000_000_000
+        reading["read_completed_perf_counter_ns"] = reading["perf_counter_ns"] + 100
     path.write_text(json.dumps(sample) + "\n")
     with pytest.raises(ValueError, match="no fully contained"):
         analyze_campaign(root)

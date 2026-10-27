@@ -608,3 +608,10 @@ See [campaign-analysis.md](docs/campaign-analysis.md) for input integrity checks
 training-only interpolation, the nearest-CPU baseline and clock diagnostics.
 This throughput-only diagnostic preserves unknown goodput and does not interpret
 logical CPU affinity as a quota or update scheduler predictions.
+
+Before further physical profiling, run the read-only clock diagnostic:
+`python -m flexfrag.cli.probe_clocks --samples 31 --interval-s 1 --output ../results/diagnostics/wsl-clocks-001.json`.
+New training/telemetry records use shared monotonic boundaries and clock-domain
+identity; old campaign data are preserved. See
+[shared-clock-timing.md](docs/shared-clock-timing.md) for archive compatibility,
+probe interpretation and the required WSL verification.
