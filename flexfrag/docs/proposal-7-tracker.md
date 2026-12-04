@@ -132,3 +132,19 @@ formats remain analyzable from matching archived sources. No old rates are
 corrected. This advances measurement validity for item 2; actual RAW GPU pilot
 qualification, independent workloads, uncertainty and all remaining physical
 scheduler evaluation obligations remain open. See `raw-clock-timing.md`.
+
+## Reviewed quota evidence to fixed-work calibration
+
+- Added a narrow importer for the frozen quota-001 protocol at measurement
+  revision `6a77dee`, with artifact/source verification and RAW/UTC reconciliation.
+- All twelve observations retain roles and domain provenance. Only quota 1/4
+  populate calibration; quota 2/3 remain holdout and are excluded from candidates.
+- The supplied archive's original interpolation MAPE remains 11.217322%; no
+  post-hoc model change or new performance claim is introduced.
+- Solo replay checks the data bridge with nullable learning goodput. It does not
+  validate scheduling benefits, memory transfer, co-location or heterogeneous scale.
+- Next: baseline adapter parity and multi-job fixed-work accounting, followed by
+  fresh independent validation of any revised performance model. Current-session
+  host/RAW clock qualification precedes further GPU measurements.
+
+See [quota campaign import](quota-campaign-import.md).

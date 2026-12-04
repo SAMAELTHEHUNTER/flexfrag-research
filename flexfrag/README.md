@@ -628,3 +628,7 @@ New physical collection uses Linux `CLOCK_MONOTONIC_RAW` as the shared training/
 telemetry reference after a Windows/WSL consistency check. Archived UTC/performance-
 counter formats remain supported; missing RAW never silently falls back.
 See [raw-clock-timing.md](docs/raw-clock-timing.md) before a fresh RAW GPU pilot.
+
+The reviewed RTX4050 quota evidence can be imported with source verification and
+a preserved training/holdout split; see [quota campaign import](docs/quota-campaign-import.md).
+The generated solo replay is a calibration illustration, not scheduler validation.
