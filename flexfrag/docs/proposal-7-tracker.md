@@ -161,3 +161,17 @@ See [quota campaign import](quota-campaign-import.md).
   semantics before running comparative experiments.
 
 See [fixed-work accounting](fixed-work-accounting.md).
+
+## Locked upstream source audit before adapter parity
+
+- Pinned official Sia, FGD ATC23 and Synergy artifacts to full commits and 24
+  selected-file SHA256 digests. Added optional exact-commit fetch into fresh
+  checkouts and read-only identity/cleanliness/source verification.
+- Recorded native semantic differences: Sia goodput/epoch progress and batch
+  rounding; FGD placement scoring; Synergy iteration and round accounting.
+- Native execution, decision parity and comparison readiness remain explicitly
+  false. Existing local policies and quota holdout splits are unchanged.
+- Next: a native FGD placement fixture, followed by Synergy allocation/progress
+  parity and an explicit Sia fixed-work adaptation decision.
+
+See [upstream baseline audit](upstream-baseline-audit.md).

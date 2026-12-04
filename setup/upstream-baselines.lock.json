@@ -1,0 +1,55 @@
+{
+  "schema_version": "0.1",
+  "scope": "source_integrity_only",
+  "inspection_date": "2026-12-04",
+  "baselines": [
+    {
+      "baseline_id": "sia",
+      "repository": "https://github.com/siasosp23/artifacts",
+      "commit": "aaf7a0de7b6cb5eab06ea020467ede5d2fd18e70",
+      "reference_note": "main at inspection",
+      "files": {
+        "README.md": "9f1153ceb130e9759fead91c19cb20d83c820a1936ac28f6b2aec68d4b36e6a1",
+        "sia-simulator/README.md": "234b874c48fd17274bda3cad15b4110da014e89d50d81da5a72b7a2c7087bc94",
+        "sia-simulator/run_experiment.sh": "ce7f843d225d8661908e0d12638cac9160cca5df469a9454bd4e31288321bb28",
+        "sia-simulator/multi_simulator.py": "474372376d7268cf0eae4f11c17b4cf0155d9925ca32765bff16a4e97a89a283",
+        "sia-simulator/sia.py": "5ac674a17947c3097484e3d345d77a132c9ff4f98f4592707c2992723ccae8ed",
+        "sia-simulator/job.py": "4a5f36577d029891f1386fa3cf45643db4bebf690e6a85ee416142ef0cdafe0a",
+        "sia-simulator/goodput.py": "c31a9d176b661ce7590cc5a15bd1cb0f6636a1c4a98d02ac72070bc7bcc9ea34",
+        "sia-simulator/cluster.py": "8dd34f36965588e24655da1cb62f9a8742eea59eae8aadf6814b4d33a45ecfd9"
+      }
+    },
+    {
+      "baseline_id": "fgd",
+      "repository": "https://github.com/hkust-adsl/kubernetes-scheduler-simulator",
+      "commit": "aceb78941f089eb7f9380c03c472e4c2e78cdbc9",
+      "reference_note": "atc23",
+      "files": {
+        "README.md": "6652d75764f2a4b5e731a699e3ca1c085407aaa7eaf9576ec2b31a5b6b2e5a90",
+        "go.mod": "2ac02e51d315f2630e1e2531c317b3e9c095bfabd0224963ed8b6d730a222324",
+        "example/test-scheduler-config.yaml": "eb63edad8b205cb8c15a016210e51c235ab05882edcb6fd65cf03edd0a91d0d1",
+        "pkg/simulator/plugin/fgd_score.go": "c27d6e1903feed29d1f8df674b60e58a0b81ac3aa0fdbfec64d574ba9ddeefa6",
+        "pkg/utils/frag.go": "ecb110a25cb83a03926c453eb8aec7d4cb58bb86d36780fadbed2655127a7eba",
+        "pkg/type/resource.go": "f16e5b3cbe0bdd479df4a3b1f4b4c63a04f10e3ac7c396b22c064a8e3bc88cc2",
+        "pkg/simulator/simulator.go": "d886b1e9e68ae54744b377c871ac7b6d530a4c178891957100e5b6031c834939",
+        "pkg/simulator/plugin/best_fit_score.go": "fee52694628ffaa61982469cb5d0c93728df361aee4d0ded5ae78a0814253dd1"
+      }
+    },
+    {
+      "baseline_id": "synergy",
+      "repository": "https://github.com/msr-fiddle/synergy",
+      "commit": "1bb2bed6edc9c5f953d0b7f0a40e4fdad053489c",
+      "reference_note": "master at inspection",
+      "files": {
+        "README.md": "ba4cf640d7df968c49c60ed4367d0fde5b7e9072e36e64b708698a11c7d60f68",
+        "simulator/README.md": "03c389b77aef1ddd6abe5aaaec8d6386c1a85b464705e86269010a4713951458",
+        "simulator/runner.py": "447fe9df25452e6d5f5628bcf40ed1ffaecbef9f8e4ffffcc405323bdbf66417",
+        "simulator/jobs/job.py": "a0235893b9a6fb92cce759f23f002e594340b0d9396fca33b686be831f705617",
+        "simulator/schedulers/fifo_synergy_new.py": "934d5dd62a884f9749e90f913a097ef5cc2d8845f07ffb23ed30837eacf11826",
+        "simulator/schedulers/scheduler.py": "4aa5fad94cf0f1bd620d8f7489f4857021b3aa83a0573dbc1d047635d0386d29",
+        "simulator/resources/cluster.py": "207cc01b6754c48b8c06d7987b8b5b6d7117f3b3fb029b63b9fefb78b6d83d5c",
+        "simulator/opt_algo/synergy_opt.py": "85fd0bd1337085041905a7e3a380e1ddc8e8ddbf15ce364d85a78083ce5db2f4"
+      }
+    }
+  ]
+}
