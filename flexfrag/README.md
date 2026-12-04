@@ -632,3 +632,6 @@ See [raw-clock-timing.md](docs/raw-clock-timing.md) before a fresh RAW GPU pilot
 The reviewed RTX4050 quota evidence can be imported with source verification and
 a preserved training/holdout split; see [quota campaign import](docs/quota-campaign-import.md).
 The generated solo replay is a calibration illustration, not scheduler validation.
+
+Multi-job fixed-work reports now reconcile per-job progress, remaining work and
+integrated throughput; see [fixed-work accounting](docs/fixed-work-accounting.md).

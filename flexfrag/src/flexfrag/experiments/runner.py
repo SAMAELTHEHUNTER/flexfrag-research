@@ -20,6 +20,7 @@ from flexfrag.metrics import (
     summarize_scheduler_runtimes,
     summarize_time_weighted_metrics,
 )
+from flexfrag.metrics.fixed_work import FixedWorkAccounting, summarize_fixed_work
 from flexfrag.policies import (
     BoundedCandidatePolicy,
     ReferencePolicy,
@@ -48,6 +49,7 @@ class ExperimentResult(ContractModel):
     job_completions: JobCompletionSummary
     initial_fragmentation: FragmentationMetrics
     final_fragmentation: FragmentationMetrics
+    fixed_work_accounting: FixedWorkAccounting | None = None
     pending_times: PendingTimeSummary | None = None
     scheduler_runtime: SchedulerRuntimeSummary | None = None
 
@@ -115,6 +117,22 @@ def run_experiment(
         engine.process_next_boundary()
 
     history = engine.history
+    weighted = summarize_time_weighted_metrics(engine.initial_snapshot_metrics, history)
+    accounting = (
+        summarize_fixed_work(initial_state, engine.state)
+        if initial_state.evaluation_mode == "fixed_work"
+        else None
+    )
+    if accounting is not None and (
+        weighted.estimated_processed_samples is None
+        or not math.isclose(
+            accounting.observed_processed_samples,
+            weighted.estimated_processed_samples,
+            rel_tol=1e-8,
+            abs_tol=1e-6,
+        )
+    ):
+        raise ValueError("integrated throughput disagrees with fixed-work progress")
     return ExperimentResult(
         evaluation_mode=initial_state.evaluation_mode,
         policy_name=policy.name,
@@ -122,10 +140,8 @@ def run_experiment(
         horizon_s=horizon_s,
         final_state=engine.state,
         history=history,
-        time_weighted_metrics=summarize_time_weighted_metrics(
-            engine.initial_snapshot_metrics,
-            history,
-        ),
+        time_weighted_metrics=weighted,
+        fixed_work_accounting=accounting,
         job_completions=summarize_job_completions(engine.state, history),
         pending_times=summarize_pending_times(initial_state, engine.state, history),
         scheduler_runtime=summarize_scheduler_runtimes(engine.decision_timings),

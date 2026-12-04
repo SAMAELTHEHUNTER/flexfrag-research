@@ -148,3 +148,16 @@ scheduler evaluation obligations remain open. See `raw-clock-timing.md`.
   host/RAW clock qualification precedes further GPU measurements.
 
 See [quota campaign import](quota-campaign-import.md).
+
+## Multi-job fixed-work accounting before baseline adapters
+
+- Added per-job target/initial/observed/remaining work and final status, including
+  unfinished jobs; runner reconciles progress with integrated sample throughput.
+- Added independently calculable full and truncated three-job queue fixtures.
+  JCT remains completed-only, and paired JCT still requires a matching cohort.
+- Checkpoint progress, transition delay and per-job preserved batches are covered.
+- This is shared evaluation infrastructure, not upstream Sia/FGD/Synergy parity or
+  evidence of scheduler superiority. Next gate: pin and map upstream adapter work
+  semantics before running comparative experiments.
+
+See [fixed-work accounting](fixed-work-accounting.md).

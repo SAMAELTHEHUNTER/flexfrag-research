@@ -50,6 +50,7 @@ def scenario_from_traces(
         raise ValueError("trace template must not contain evaluation jobs")
     if (
         template.profiles
+        or template.fixed_work_profiles
         or template.rack_span_observations
         or template.distributed_step_observations
         or template.gpu_pair_observations

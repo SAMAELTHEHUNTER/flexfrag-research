@@ -1,0 +1,98 @@
+# Synthetic work-accounting check; rates are not GPU measurements.
+scenario_id: fixed-work-queue
+initial_state:
+  cluster:
+    cluster_id: tiny-cluster
+    nodes:
+    - node_id: node-1
+      cpu_millicores: 2000
+      memory_mib: 4096
+      gpus:
+      - device_id: gpu-1
+        gpu_type: a100
+        memory_mib: 40960
+  evaluation_mode: fixed_work
+submissions:
+- event_id: submit-a
+  timestamp_s: 0
+  sequence: 0
+  job:
+    job_id: a
+    application: training
+    submission_time_s: 0
+    total_steps: 10
+    configurations:
+    - configuration_id: full-gpu
+      gpu_type: a100
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 1024
+      global_batch_size: 32
+      local_batch_size: 32
+      predicted_throughput_steps_per_second: 1.0
+      predicted_goodput_samples_per_second: null
+    preserve_effective_batch: true
+- event_id: submit-b
+  timestamp_s: 2
+  sequence: 0
+  job:
+    job_id: b
+    application: training
+    submission_time_s: 2
+    total_steps: 4
+    configurations:
+    - configuration_id: full-gpu
+      gpu_type: a100
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 1024
+      global_batch_size: 32
+      local_batch_size: 32
+      predicted_throughput_steps_per_second: 1.0
+      predicted_goodput_samples_per_second: null
+    preserve_effective_batch: true
+- event_id: submit-c
+  timestamp_s: 10
+  sequence: 0
+  job:
+    job_id: c
+    application: training
+    submission_time_s: 10
+    total_steps: 3
+    configurations:
+    - configuration_id: full-gpu
+      gpu_type: a100
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 1024
+      global_batch_size: 32
+      local_batch_size: 32
+      predicted_throughput_steps_per_second: 1.0
+      predicted_goodput_samples_per_second: null
+    preserve_effective_batch: true
+demands:
+- demand_id: future-half-gpu
+  weight: 1.0
+  configurations:
+  - configuration_id: half
+    gpu_type: a100
+    replicas: 1
+    gpu_milli_per_replica: 500
+    cpu_millicores_per_replica: 1000
+    memory_mib_per_replica: 1024
+    global_batch_size: 32
+    local_batch_size: 32
+    predicted_throughput_steps_per_second: 1.0
+    predicted_goodput_samples_per_second: 32.0
+horizon_s: 20
+objective_parameters:
+  horizon_s: 10.0
+  fragmentation_reference_gpu_milli: 250.0
+  transition_reference_s: 10.0
+  fragmentation_weight: 0
+  transition_weight: 0
+  evaluation_mode: fixed_work
+  fixed_work_reference_samples_per_second: 32
