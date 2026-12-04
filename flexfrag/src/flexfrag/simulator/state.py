@@ -11,11 +11,13 @@ from flexfrag.contracts import (
     JobSpec,
     SchedulingRound,
 )
+from flexfrag.contracts.performance import EvaluationMode
 
 
 class SimulationState(ContractModel):
     """Immutable validated snapshot of the complete simulation state."""
 
+    evaluation_mode: EvaluationMode = "learning_goodput"
     timestamp_s: float = Field(default=0.0, ge=0)
     round_index: int = Field(default=0, ge=0)
     cluster: ClusterSpec
@@ -35,6 +37,7 @@ class SimulationState(ContractModel):
 
     def to_scheduling_round(self) -> SchedulingRound:
         return SchedulingRound(
+            evaluation_mode=self.evaluation_mode,
             round_id=self.round_id,
             timestamp_s=self.timestamp_s,
             cluster=self.cluster,

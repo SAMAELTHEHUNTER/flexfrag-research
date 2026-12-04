@@ -47,9 +47,17 @@
           "type": "number"
         },
         "expected_goodput_samples_per_second": {
-          "minimum": 0.0,
-          "title": "Expected Goodput Samples Per Second",
-          "type": "number"
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Goodput Samples Per Second"
         },
         "migration_cost_s": {
           "default": 0.0,
@@ -99,8 +107,7 @@
         "configuration_id",
         "timestamp_s",
         "placements",
-        "expected_throughput_steps_per_second",
-        "expected_goodput_samples_per_second"
+        "expected_throughput_steps_per_second"
       ],
       "title": "Allocation",
       "type": "object"

@@ -16,6 +16,10 @@ For a single CUDA pilot with verified cgroup CPU bandwidth and charged
 host-memory ceilings, see [cgroup training profiling](docs/cgroup-training-profiling.md).
 This is separate from the earlier affinity-only campaign.
 
+For throughput-only, batch-preserving simulation experiments, see
+[explicit fixed-work evaluation](docs/fixed-work-evaluation.md) and
+`examples/tiny-fixed-work.yaml`. Learning goodput remains separately labelled.
+
 ## Planned capabilities
 
 - Heterogeneous GPU types and placement configurations

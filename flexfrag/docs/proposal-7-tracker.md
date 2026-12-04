@@ -20,6 +20,21 @@ The proposal excludes dynamic tensor/pipeline parallelism, inference
 scheduling and data-cache management from its core scope. The tiny scenarios
 use supplied rates, so no performance-improvement claim follows from them.
 
+## Fixed-work evaluation continuation after 6a77dee
+
+`evaluation_mode="fixed_work"` adds an explicit throughput-derived sample reward
+and its own normalization while retaining null learning goodput. Admission,
+progress, objective scoring, Pareto/profile-guided candidates, bounded upgrade
+ranges and reporting preserve that mode. Dedicated throughput-only observation
+inputs retain IDs/source and require configuration coverage. The 320→336 batch
+mismatch is rejected; transition and exact pair-interference checks share the
+physical throughput path. The ten-step, batch-32 synthetic fixture completes
+320 samples in ten seconds under FIFO/reference/bounded/MILP/Best-Fit.
+Code verification: 666 tests, Ruff and mypy (143 files). See
+`fixed-work-evaluation.md`. This advances evaluation instrumentation and common
+comparison semantics, not raw quota-profile import, upstream adapter parity,
+CPU-model accuracy, measured learning goodput or physical scheduler gains.
+
 ## Controlled resource execution continuation
 
 `cli/profile_limited_training.py` launches one temporary systemd user service

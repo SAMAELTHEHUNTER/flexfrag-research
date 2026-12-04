@@ -7,12 +7,10 @@ from flexfrag.simulator.topology import predicted_placement_rates
 def _training(state: SimulationState, job_id: str) -> bool:
     job_state = state.job_state_by_id(job_id)
     end = job_state.transition_end_time_s
-    return job_state.status == "running" and (
-        end is None or end <= state.timestamp_s
-    )
+    return job_state.status == "running" and (end is None or end <= state.timestamp_s)
 
 
-def effective_rates(state: SimulationState, job_id: str) -> tuple[float, float]:
+def effective_rates(state: SimulationState, job_id: str) -> tuple[float, float | None]:
     """Return current throughput and goodput for one running allocation.
 
     Use an exact measured pair when two active single-replica jobs train on
@@ -28,7 +26,9 @@ def effective_rates(state: SimulationState, job_id: str) -> tuple[float, float]:
     )
     if configuration.rack_span_rates or configuration.placement_timing_rates:
         throughput, goodput = predicted_placement_rates(
-            state.cluster, configuration, allocation.placements,
+            state.cluster,
+            configuration,
+            allocation.placements,
             fallback=(throughput, goodput),
         )
 
@@ -36,7 +36,8 @@ def effective_rates(state: SimulationState, job_id: str) -> tuple[float, float]:
         placement = allocation.placements[0]
         if placement.gpu_device_id is not None:
             sharing = tuple(
-                item for item in state.active_allocations
+                item
+                for item in state.active_allocations
                 if len(item.placements) == 1
                 and item.placements[0].node_id == placement.node_id
                 and item.placements[0].gpu_device_id == placement.gpu_device_id
@@ -52,7 +53,8 @@ def effective_rates(state: SimulationState, job_id: str) -> tuple[float, float]:
                 )
                 profile = next(
                     (
-                        item for item in state.gpu_pair_rates
+                        item
+                        for item in state.gpu_pair_rates
                         if item.first_job_id == first.job_id
                         and item.first_configuration_id == first.configuration_id
                         and item.second_job_id == second.job_id
@@ -74,3 +76,16 @@ def effective_rates(state: SimulationState, job_id: str) -> tuple[float, float]:
     if job_state.observed_goodput_samples_per_second is not None:
         goodput = job_state.observed_goodput_samples_per_second
     return throughput, goodput
+
+
+def effective_reward_rate(state: SimulationState, job_id: str) -> float:
+    from flexfrag.contracts.performance import require_goodput
+
+    throughput, goodput = effective_rates(state, job_id)
+    if state.evaluation_mode == "fixed_work":
+        allocation = state.allocation_by_job_id(job_id)
+        config = state.job_by_id(job_id).configuration_by_id(
+            allocation.configuration_id
+        )
+        return throughput * config.effective_batch_size
+    return require_goodput(goodput)

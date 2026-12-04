@@ -6,6 +6,7 @@ from collections.abc import Iterable, Sequence
 from pydantic import Field
 
 from flexfrag.contracts import ContractModel, Identifier
+from flexfrag.contracts.performance import EvaluationMode
 from flexfrag.metrics import (
     FragmentationDemand,
     FragmentationMetrics,
@@ -37,6 +38,7 @@ from flexfrag.simulator import (
 class ExperimentResult(ContractModel):
     """State, boundary history, and metrics at a fixed horizon."""
 
+    evaluation_mode: EvaluationMode = "learning_goodput"
     policy_name: Identifier
     start_time_s: float = Field(ge=0)
     horizon_s: float = Field(ge=0)
@@ -63,9 +65,7 @@ def run_experiment(
     """Run all boundaries through a shared observation horizon."""
 
     if not math.isfinite(horizon_s) or horizon_s <= initial_state.timestamp_s:
-        raise ValueError(
-            "horizon_s must be finite and later than the initial time"
-        )
+        raise ValueError("horizon_s must be finite and later than the initial time")
     if type(max_boundaries) is not int or max_boundaries < 2:
         raise ValueError("max_boundaries must be an integer of at least 2")
 
@@ -74,9 +74,7 @@ def run_experiment(
             max_pending_wait_s is not None
             and max_pending_wait_s != policy.max_pending_wait_s
         ):
-            raise ValueError(
-                "runner pending-wait threshold differs from policy"
-            )
+            raise ValueError("runner pending-wait threshold differs from policy")
         max_pending_wait_s = policy.max_pending_wait_s
 
     supplied_events = tuple(events)
@@ -103,9 +101,7 @@ def run_experiment(
         sequence=0,
     )
 
-    initial_fragmentation = calculate_fragmentation_metrics(
-        initial_state, demands
-    )
+    initial_fragmentation = calculate_fragmentation_metrics(initial_state, demands)
     engine = SimulationEngine(
         initial_state,
         events=(*supplied_events, start, end),
@@ -120,6 +116,7 @@ def run_experiment(
 
     history = engine.history
     return ExperimentResult(
+        evaluation_mode=initial_state.evaluation_mode,
         policy_name=policy.name,
         start_time_s=initial_state.timestamp_s,
         horizon_s=horizon_s,
@@ -130,14 +127,8 @@ def run_experiment(
             history,
         ),
         job_completions=summarize_job_completions(engine.state, history),
-        pending_times=summarize_pending_times(
-            initial_state, engine.state, history
-        ),
-        scheduler_runtime=summarize_scheduler_runtimes(
-            engine.decision_timings
-        ),
+        pending_times=summarize_pending_times(initial_state, engine.state, history),
+        scheduler_runtime=summarize_scheduler_runtimes(engine.decision_timings),
         initial_fragmentation=initial_fragmentation,
-        final_fragmentation=calculate_fragmentation_metrics(
-            engine.state, demands
-        ),
+        final_fragmentation=calculate_fragmentation_metrics(engine.state, demands),
     )

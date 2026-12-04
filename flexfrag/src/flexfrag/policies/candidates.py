@@ -4,11 +4,17 @@ import math
 from collections import defaultdict
 
 from flexfrag.contracts import JobConfiguration, JobSpec
+from flexfrag.contracts.performance import (
+    EvaluationMode,
+    configuration_reward,
+    validate_job_mode,
+)
 
 
 def select_profiled_candidates(
     job: JobSpec,
     *,
+    evaluation_mode: EvaluationMode = "learning_goodput",
     current_configuration_id: str | None = None,
     saturation_fraction: float = 0.95,
     max_intermediate_levels: int = 1,
@@ -27,6 +33,7 @@ def select_profiled_candidates(
     if current_configuration_id is not None:
         job.configuration_by_id(current_configuration_id)
 
+    validate_job_mode(job, evaluation_mode)
     measured = [
         isinstance(count := config.attributes.get("profile_observation_count"), int)
         and not isinstance(count, bool)
@@ -53,36 +60,38 @@ def select_profiled_candidates(
         peak = max(
             configurations,
             key=lambda item: (
-                item.predicted_goodput_samples_per_second,
+                configuration_reward(item, evaluation_mode),
                 -item.total_gpu_milli,
             ),
         )
-        threshold = (
-            saturation_fraction * peak.predicted_goodput_samples_per_second
-        )
+        threshold = saturation_fraction * configuration_reward(peak, evaluation_mode)
         saturation_level = next(
-            level for level in ordered
+            level
+            for level in ordered
             if max(
-                item.predicted_goodput_samples_per_second for item in levels[level]
-            ) >= threshold
+                configuration_reward(item, evaluation_mode) for item in levels[level]
+            )
+            >= threshold
         )
         saturation_index = ordered.index(saturation_level)
         intermediate = ordered[1:saturation_index]
         chosen_levels = {ordered[0], saturation_level, peak.total_gpu_milli}
         for number in range(1, min(max_intermediate_levels, len(intermediate)) + 1):
-            position = number * (len(intermediate) + 1) // (
-                min(max_intermediate_levels, len(intermediate)) + 1
-            ) - 1
+            position = (
+                number
+                * (len(intermediate) + 1)
+                // (min(max_intermediate_levels, len(intermediate)) + 1)
+                - 1
+            )
             chosen_levels.add(intermediate[max(0, position)])
         selected_ids.update(
-            item.configuration_id
-            for level in chosen_levels
-            for item in levels[level]
+            item.configuration_id for level in chosen_levels for item in levels[level]
         )
 
     if current_configuration_id is not None:
         selected_ids.add(current_configuration_id)
     return tuple(
-        configuration for configuration in job.configurations
+        configuration
+        for configuration in job.configurations
         if configuration.configuration_id in selected_ids
     )

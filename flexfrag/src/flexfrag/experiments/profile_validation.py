@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from pydantic import Field
 
 from flexfrag.contracts import ContractModel, Identifier, JobSpec
+from flexfrag.contracts.performance import require_goodput
 from flexfrag.experiments.profiles import (
     ConfigurationObservation,
     calibrate_submitted_job,
@@ -65,47 +66,47 @@ def validate_configuration_profiles_against_holdout(
         if observed.job_id != job.job_id:
             raise ValueError("holdout observation belongs to another job")
         try:
-            configuration = calibrated.configuration_by_id(
-                observed.configuration_id
-            )
+            configuration = calibrated.configuration_by_id(observed.configuration_id)
         except KeyError as error:
             raise ValueError("holdout configuration is unknown") from error
         count = configuration.attributes.get("profile_observation_count")
         if not isinstance(count, int) or isinstance(count, bool) or count < 1:
             raise ValueError("holdout configuration lacks training observations")
-        points.append(ConfigurationValidationPoint(
-            observation_id=observed.observation_id,
-            source=observed.source,
-            configuration_id=observed.configuration_id,
-            training_observation_count=count,
-            predicted_throughput_steps_per_second=(
-                configuration.predicted_throughput_steps_per_second
-            ),
-            observed_throughput_steps_per_second=(
-                observed.throughput_steps_per_second
-            ),
-            predicted_goodput_samples_per_second=(
-                configuration.predicted_goodput_samples_per_second
-            ),
-            observed_goodput_samples_per_second=(
-                observed.goodput_samples_per_second
-            ),
-            absolute_throughput_error=abs(
-                configuration.predicted_throughput_steps_per_second
-                - observed.throughput_steps_per_second
-            ),
-            absolute_goodput_error=abs(
-                configuration.predicted_goodput_samples_per_second
-                - observed.goodput_samples_per_second
-            ),
-        ))
+        points.append(
+            ConfigurationValidationPoint(
+                observation_id=observed.observation_id,
+                source=observed.source,
+                configuration_id=observed.configuration_id,
+                training_observation_count=count,
+                predicted_throughput_steps_per_second=(
+                    configuration.predicted_throughput_steps_per_second
+                ),
+                observed_throughput_steps_per_second=(
+                    observed.throughput_steps_per_second
+                ),
+                predicted_goodput_samples_per_second=(
+                    require_goodput(configuration.predicted_goodput_samples_per_second)
+                ),
+                observed_goodput_samples_per_second=(
+                    observed.goodput_samples_per_second
+                ),
+                absolute_throughput_error=abs(
+                    configuration.predicted_throughput_steps_per_second
+                    - observed.throughput_steps_per_second
+                ),
+                absolute_goodput_error=abs(
+                    require_goodput(configuration.predicted_goodput_samples_per_second)
+                    - observed.goodput_samples_per_second
+                ),
+            )
+        )
 
     throughput_error = math.fsum(
         point.absolute_throughput_error for point in points
     ) / len(points)
-    goodput_error = math.fsum(
-        point.absolute_goodput_error for point in points
-    ) / len(points)
+    goodput_error = math.fsum(point.absolute_goodput_error for point in points) / len(
+        points
+    )
     if not math.isfinite(throughput_error) or not math.isfinite(goodput_error):
         raise ValueError("aggregated holdout errors must be finite")
     return ConfigurationValidationSummary(

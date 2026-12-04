@@ -30,13 +30,9 @@ def advance_progress(
     target_time = float(target_timestamp_s)
 
     if not math.isfinite(target_time):
-        raise ProgressAdvanceError(
-            "target timestamp must be finite"
-        )
+        raise ProgressAdvanceError("target timestamp must be finite")
     if target_time < state.timestamp_s:
-        raise ProgressAdvanceError(
-            "progress cannot move backwards in time"
-        )
+        raise ProgressAdvanceError("progress cannot move backwards in time")
 
     if state.gpu_pair_rates and target_time > state.timestamp_s:
         boundaries = [
@@ -55,15 +51,11 @@ def advance_progress(
             )
 
     elapsed_s = target_time - state.timestamp_s
-    jobs_by_id = {
-        job.job_id: job
-        for job in state.jobs
-    }
+    jobs_by_id = {job.job_id: job for job in state.jobs}
 
     has_finished_running_job = any(
         job_state.status == "running"
-        and job_state.completed_steps
-        >= float(jobs_by_id[job_state.job_id].total_steps)
+        and job_state.completed_steps >= float(jobs_by_id[job_state.job_id].total_steps)
         for job_state in state.job_states
     )
 
@@ -80,9 +72,7 @@ def advance_progress(
 
         job = jobs_by_id[job_state.job_id]
         throughput, _ = effective_rates(state, job.job_id)
-        remaining_steps = (
-            float(job.total_steps) - job_state.completed_steps
-        )
+        remaining_steps = float(job.total_steps) - job_state.completed_steps
 
         if remaining_steps <= 0:
             completed_job_ids.add(job.job_id)
@@ -117,8 +107,7 @@ def advance_progress(
                     status="completed",
                     completed_steps=float(job.total_steps),
                     attained_service_s=(
-                        job_state.attained_service_s
-                        + completion_duration_s
+                        job_state.attained_service_s + completion_duration_s
                     ),
                     last_transition_time_s=completion_time_s,
                     transition_end_time_s=None,
@@ -130,13 +119,8 @@ def advance_progress(
         next_job_states.append(
             _updated_job_state(
                 job_state,
-                completed_steps=(
-                    job_state.completed_steps
-                    + potential_progress
-                ),
-                attained_service_s=(
-                    job_state.attained_service_s + active_duration_s
-                ),
+                completed_steps=(job_state.completed_steps + potential_progress),
+                attained_service_s=(job_state.attained_service_s + active_duration_s),
             )
         )
 
@@ -149,6 +133,7 @@ def advance_progress(
     return SimulationState(
         timestamp_s=target_time,
         round_index=state.round_index,
+        evaluation_mode=state.evaluation_mode,
         cluster=state.cluster,
         jobs=state.jobs,
         job_states=tuple(next_job_states),

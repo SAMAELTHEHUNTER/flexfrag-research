@@ -51,16 +51,10 @@ def _updated_runtime_state(
     values.update(
         {
             "status": status,
-            "restart_count": (
-                job_state.restart_count + restart_increment
-            ),
-            "migration_count": (
-                job_state.migration_count + migration_increment
-            ),
+            "restart_count": (job_state.restart_count + restart_increment),
+            "migration_count": (job_state.migration_count + migration_increment),
             "last_transition_time_s": (
-                timestamp_s
-                if record_transition
-                else job_state.last_transition_time_s
+                timestamp_s if record_transition else job_state.last_transition_time_s
             ),
             "transition_end_time_s": (
                 transition_end_time_s
@@ -103,12 +97,10 @@ def apply_decision(
     validate_decision_against_state(decision, state)
 
     previous_allocations = {
-        allocation.job_id: allocation
-        for allocation in state.active_allocations
+        allocation.job_id: allocation for allocation in state.active_allocations
     }
     next_allocations = {
-        allocation.job_id: allocation
-        for allocation in decision.allocations
+        allocation.job_id: allocation for allocation in decision.allocations
     }
     preempted_job_ids = set(decision.preempt_job_ids)
 
@@ -163,14 +155,9 @@ def apply_decision(
             )
             if not math.isfinite(delay_s):
                 raise ValueError("combined transition delay must be finite")
-            transition_end_time_s = (
-                state.timestamp_s + delay_s
-                if delay_s > 0
-                else None
-            )
-            if (
-                transition_end_time_s is not None
-                and not math.isfinite(transition_end_time_s)
+            transition_end_time_s = state.timestamp_s + delay_s if delay_s > 0 else None
+            if transition_end_time_s is not None and not math.isfinite(
+                transition_end_time_s
             ):
                 raise ValueError("transition end time must be finite")
 
@@ -181,9 +168,7 @@ def apply_decision(
                     timestamp_s=state.timestamp_s,
                     restart_increment=restart_increment,
                     migration_increment=migration_increment,
-                    record_transition=(
-                        status_changed or allocation_changed
-                    ),
+                    record_transition=(status_changed or allocation_changed),
                     transition_end_time_s=transition_end_time_s,
                     clear_observations=status_changed or allocation_changed,
                 )
@@ -215,6 +200,7 @@ def apply_decision(
     return SimulationState(
         timestamp_s=state.timestamp_s,
         round_index=state.round_index + 1,
+        evaluation_mode=state.evaluation_mode,
         cluster=state.cluster,
         jobs=state.jobs,
         job_states=tuple(next_job_states),

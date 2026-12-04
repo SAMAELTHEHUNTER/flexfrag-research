@@ -6,6 +6,11 @@ from pydantic import Field, model_validator
 
 from flexfrag.contracts import ContractModel, Identifier, JobSpec
 from flexfrag.contracts.cluster import rack_group_key
+from flexfrag.contracts.performance import validate_job_mode
+from flexfrag.experiments.fixed_work_profiles import (
+    FixedWorkObservation,
+    calibrate_fixed_work_job,
+)
 from flexfrag.experiments.interference import (
     GPUPairObservation,
     summarize_gpu_pair_observations,
@@ -40,6 +45,7 @@ class ExperimentScenario(ContractModel):
     initial_state: SimulationState
     submissions: tuple[JobSubmissionEvent, ...] = ()
     profiles: tuple[ConfigurationObservation, ...] = ()
+    fixed_work_profiles: tuple[FixedWorkObservation, ...] = ()
     rack_span_observations: tuple[RackSpanObservation, ...] = ()
     distributed_step_observations: tuple[DistributedStepObservation, ...] = ()
     gpu_pair_observations: tuple[GPUPairObservation, ...] = ()
@@ -70,12 +76,8 @@ class ExperimentScenario(ContractModel):
     bounded_max_placement_probes: int = Field(default=256, ge=1)
     bounded_max_objective_evaluations: int = Field(default=64, ge=1)
     bounded_max_placements_per_configuration: int = Field(default=2, ge=1)
-    bounded_max_decision_time_s: float = Field(
-        default=1.0, gt=0, allow_inf_nan=False
-    )
-    bounded_min_residence_s: float = Field(
-        default=0.0, ge=0, allow_inf_nan=False
-    )
+    bounded_max_decision_time_s: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    bounded_min_residence_s: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     bounded_require_observed_upgrade_gain: bool = False
     bounded_profile_guided_candidates: bool = False
     bounded_saturation_fraction: float = Field(
@@ -83,28 +85,48 @@ class ExperimentScenario(ContractModel):
     )
     bounded_max_intermediate_levels: int = Field(default=1, ge=0)
     milp_max_decisions: int = Field(default=1000, ge=1)
-    milp_max_simultaneous_migrations: int | None = Field(
-        default=None, ge=0
-    )
+    milp_max_simultaneous_migrations: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def validate_timeline(self) -> ExperimentScenario:
+        mode = self.initial_state.evaluation_mode
+        if mode != self.objective_parameters.evaluation_mode:
+            raise ValueError("scenario state and objective evaluation modes must match")
+        for event in self.submissions:
+            validate_job_mode(event.job, mode)
+        if mode == "fixed_work" and (
+            self.profiles
+            or self.rack_span_observations
+            or self.distributed_step_observations
+        ):
+            raise ValueError("fixed_work uses dedicated throughput-only profiles")
+        if mode != "fixed_work" and self.fixed_work_profiles:
+            raise ValueError("throughput-only profiles require fixed_work mode")
+        ids = [item.observation_id for item in self.fixed_work_profiles]
+        if len(ids) != len(set(ids)):
+            raise ValueError("fixed-work observation IDs must be unique")
+        fixed_jobs = {event.job.job_id: event.job for event in self.submissions}
+        fixed_groups: dict[str, list[FixedWorkObservation]] = {}
+        for fixed_observation in self.fixed_work_profiles:
+            if fixed_observation.job_id not in fixed_jobs:
+                raise ValueError("fixed-work profiles must reference submitted jobs")
+            fixed_groups.setdefault(fixed_observation.job_id, []).append(
+                fixed_observation
+            )
+        for fixed_job_id, fixed_items in fixed_groups.items():
+            calibrate_fixed_work_job(fixed_jobs[fixed_job_id], fixed_items)
         if bool(self.demands) == bool(self.historical_demand_jobs):
             raise ValueError(
                 "provide either explicit demands or historical demand jobs"
             )
-        if bool(self.historical_demand_jobs) != bool(
-            self.historical_demand_source
-        ):
+        if bool(self.historical_demand_jobs) != bool(self.historical_demand_source):
             raise ValueError("historical demand jobs require a source")
         if self.historical_demand_jobs:
             demands_from_history(self.historical_demand_jobs)
-            evaluation_ids = {
-                job.job_id for job in self.initial_state.jobs
-            } | {event.job.job_id for event in self.submissions}
-            if evaluation_ids & {
-                job.job_id for job in self.historical_demand_jobs
-            }:
+            evaluation_ids = {job.job_id for job in self.initial_state.jobs} | {
+                event.job.job_id for event in self.submissions
+            }
+            if evaluation_ids & {job.job_id for job in self.historical_demand_jobs}:
                 raise ValueError(
                     "historical demand jobs must be separate from evaluation jobs"
                 )
@@ -116,9 +138,7 @@ class ExperimentScenario(ContractModel):
             for event in self.submissions
         ):
             raise ValueError("submissions must fall within the horizon")
-        submission_jobs = {
-            event.job.job_id: event.job for event in self.submissions
-        }
+        submission_jobs = {event.job.job_id: event.job for event in self.submissions}
         if len(submission_jobs) != len(self.submissions):
             raise ValueError("submission job IDs must be unique")
         observation_ids = [item.observation_id for item in self.profiles]
@@ -127,30 +147,22 @@ class ExperimentScenario(ContractModel):
         by_job: dict[str, list[ConfigurationObservation]] = {}
         for observation in self.profiles:
             if observation.job_id not in submission_jobs:
-                raise ValueError(
-                    "profile observations must reference submitted jobs"
-                )
+                raise ValueError("profile observations must reference submitted jobs")
             by_job.setdefault(observation.job_id, []).append(observation)
         for job_id, observations in by_job.items():
             calibrate_submitted_job(submission_jobs[job_id], observations)
 
         span_ids = [item.observation_id for item in self.rack_span_observations]
-        if len(span_ids) != len(set(span_ids)) or set(span_ids) & set(
-            observation_ids
-        ):
+        if len(span_ids) != len(set(span_ids)) or set(span_ids) & set(observation_ids):
             raise ValueError("rack-span observation IDs must be unique")
         span_by_job: dict[str, list[RackSpanObservation]] = {}
         for span_observation in self.rack_span_observations:
             if span_observation.job_id not in submission_jobs:
-                raise ValueError(
-                    "rack-span observations must reference submitted jobs"
-                )
-            if span_observation.distinct_racks > len({
-                rack_group_key(node) for node in self.initial_state.cluster.nodes
-            }):
-                raise ValueError(
-                    "rack-span observation exceeds cluster rack count"
-                )
+                raise ValueError("rack-span observations must reference submitted jobs")
+            if span_observation.distinct_racks > len(
+                {rack_group_key(node) for node in self.initial_state.cluster.nodes}
+            ):
+                raise ValueError("rack-span observation exceeds cluster rack count")
             if span_observation.node_ids:
                 configuration = submission_jobs[
                     span_observation.job_id
@@ -172,15 +184,12 @@ class ExperimentScenario(ContractModel):
                     raise ValueError(
                         "rack-span observation node IDs disagree with rack count"
                     )
-            span_by_job.setdefault(span_observation.job_id, []).append(
-                span_observation
-            )
+            span_by_job.setdefault(span_observation.job_id, []).append(span_observation)
         for job_id, items in span_by_job.items():
             calibrate_rack_span_rates(submission_jobs[job_id], items)
 
         timing_ids = [
-            timing.observation_id
-            for timing in self.distributed_step_observations
+            timing.observation_id for timing in self.distributed_step_observations
         ]
         if len(timing_ids) != len(set(timing_ids)) or set(timing_ids) & (
             set(observation_ids) | set(span_ids)
@@ -199,9 +208,7 @@ class ExperimentScenario(ContractModel):
         pair_ids = [item.observation_id for item in self.gpu_pair_observations]
         if len(pair_ids) != len(set(pair_ids)):
             raise ValueError("GPU pair observation IDs must be unique")
-        if set(pair_ids) & (
-            set(observation_ids) | set(span_ids) | set(timing_ids)
-        ):
+        if set(pair_ids) & (set(observation_ids) | set(span_ids) | set(timing_ids)):
             raise ValueError("profile and GPU pair observation IDs must differ")
         if self.gpu_pair_observations and self.initial_state.gpu_pair_rates:
             raise ValueError("GPU pair rates have two conflicting sources")
@@ -227,22 +234,18 @@ class ExperimentScenario(ContractModel):
                 raise ValueError("GPU pair observations require single-replica jobs")
             if not any(
                 gpu.gpu_type == item.gpu_type
-                and gpu.capacity_milli >= (
-                    first.gpu_milli_per_replica
-                    + second.gpu_milli_per_replica
+                and gpu.capacity_milli
+                >= (first.gpu_milli_per_replica + second.gpu_milli_per_replica)
+                and gpu.memory_mib
+                >= (
+                    first.gpu_memory_mib_per_replica + second.gpu_memory_mib_per_replica
                 )
-                and gpu.memory_mib >= (
-                    first.gpu_memory_mib_per_replica
-                    + second.gpu_memory_mib_per_replica
+                and node.cpu_millicores
+                >= (
+                    first.cpu_millicores_per_replica + second.cpu_millicores_per_replica
                 )
-                and node.cpu_millicores >= (
-                    first.cpu_millicores_per_replica
-                    + second.cpu_millicores_per_replica
-                )
-                and node.memory_mib >= (
-                    first.memory_mib_per_replica
-                    + second.memory_mib_per_replica
-                )
+                and node.memory_mib
+                >= (first.memory_mib_per_replica + second.memory_mib_per_replica)
                 for node in self.initial_state.cluster.nodes
                 for gpu in node.gpus
             ):
@@ -261,9 +264,7 @@ class ExperimentScenario(ContractModel):
 
 def run_scenario(
     scenario: ExperimentScenario,
-    policy_name: Literal[
-        "reference", "bounded", "milp", "fifo", "best_fit", "noop"
-    ],
+    policy_name: Literal["reference", "bounded", "milp", "fifo", "best_fit", "noop"],
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
 
@@ -283,9 +284,7 @@ def run_scenario(
             demands,
             scenario.objective_parameters,
             max_placement_probes=scenario.bounded_max_placement_probes,
-            max_objective_evaluations=(
-                scenario.bounded_max_objective_evaluations
-            ),
+            max_objective_evaluations=(scenario.bounded_max_objective_evaluations),
             max_placements_per_configuration=(
                 scenario.bounded_max_placements_per_configuration
             ),
@@ -310,9 +309,7 @@ def run_scenario(
             migration_cost_s=scenario.migration_cost_s,
             max_decisions=scenario.milp_max_decisions,
             recent_demand_window_s=scenario.recent_demand_window_s,
-            max_simultaneous_migrations=(
-                scenario.milp_max_simultaneous_migrations
-            ),
+            max_simultaneous_migrations=(scenario.milp_max_simultaneous_migrations),
         )
     elif policy_name == "best_fit":
         policy = BestFitPolicy(
@@ -334,12 +331,13 @@ def run_scenario(
         profiles_by_job.setdefault(observation.job_id, []).append(observation)
     spans_by_job: dict[str, list[RackSpanObservation]] = {}
     for span_observation in scenario.rack_span_observations:
-        spans_by_job.setdefault(span_observation.job_id, []).append(
-            span_observation
-        )
+        spans_by_job.setdefault(span_observation.job_id, []).append(span_observation)
     timings_by_job: dict[str, list[DistributedStepObservation]] = {}
     for timing in scenario.distributed_step_observations:
         timings_by_job.setdefault(timing.job_id, []).append(timing)
+    fixed_groups: dict[str, list[FixedWorkObservation]] = {}
+    for fixed_item in scenario.fixed_work_profiles:
+        fixed_groups.setdefault(fixed_item.job_id, []).append(fixed_item)
     submissions = tuple(
         JobSubmissionEvent.model_validate(
             {
@@ -347,7 +345,15 @@ def run_scenario(
                 "job": calibrate_distributed_step_timings(
                     calibrate_rack_span_rates(
                         calibrate_submitted_job(
-                            event.job, profiles_by_job.get(event.job.job_id, ())
+                            (
+                                calibrate_fixed_work_job(
+                                    event.job, fixed_groups.get(event.job.job_id, ())
+                                )
+                                if scenario.initial_state.evaluation_mode
+                                == "fixed_work"
+                                else event.job
+                            ),
+                            profiles_by_job.get(event.job.job_id, ()),
                         ),
                         spans_by_job.get(event.job.job_id, ()),
                     ),
@@ -362,8 +368,11 @@ def run_scenario(
     pair_groups: dict[tuple[str, str, str, str, str], list[GPUPairObservation]] = {}
     for item in scenario.gpu_pair_observations:
         key = (
-            item.first_job_id, item.first_configuration_id,
-            item.second_job_id, item.second_configuration_id, item.gpu_type,
+            item.first_job_id,
+            item.first_configuration_id,
+            item.second_job_id,
+            item.second_configuration_id,
+            item.gpu_type,
         )
         pair_groups.setdefault(key, []).append(item)
     initial_state = SimulationState.model_validate(
@@ -372,7 +381,9 @@ def run_scenario(
             "gpu_pair_rates": tuple(
                 summarize_gpu_pair_observations(items)
                 for _, items in sorted(pair_groups.items())
-            ) if pair_groups else scenario.initial_state.gpu_pair_rates,
+            )
+            if pair_groups
+            else scenario.initial_state.gpu_pair_rates,
         }
     )
 

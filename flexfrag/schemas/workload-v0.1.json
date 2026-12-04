@@ -94,9 +94,33 @@
           "type": "number"
         },
         "predicted_goodput_samples_per_second": {
-          "minimum": 0.0,
-          "title": "Predicted Goodput Samples Per Second",
-          "type": "number"
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Goodput Samples Per Second"
+        },
+        "rack_span_rates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RackSpanRateEstimate"
+          },
+          "title": "Rack Span Rates",
+          "type": "array"
+        },
+        "placement_timing_rates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlacementTimingRateEstimate"
+          },
+          "title": "Placement Timing Rates",
+          "type": "array"
         },
         "prediction_uncertainty": {
           "default": 0.0,
@@ -145,22 +169,6 @@
           },
           "title": "Attributes",
           "type": "object"
-        },
-        "rack_span_rates": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/RackSpanRateEstimate"
-          },
-          "title": "Rack Span Rates",
-          "type": "array"
-        },
-        "placement_timing_rates": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/PlacementTimingRateEstimate"
-          },
-          "title": "Placement Timing Rates",
-          "type": "array"
         }
       },
       "required": [
@@ -170,60 +178,9 @@
         "memory_mib_per_replica",
         "global_batch_size",
         "local_batch_size",
-        "predicted_throughput_steps_per_second",
-        "predicted_goodput_samples_per_second"
+        "predicted_throughput_steps_per_second"
       ],
       "title": "JobConfiguration",
-      "type": "object"
-    },
-    "RackSpanRateEstimate": {
-      "additionalProperties": false,
-      "description": "Measured aggregate training rate for a specific rack count.",
-      "properties": {
-        "schema_version": {
-          "const": "0.1",
-          "default": "0.1",
-          "title": "Schema Version",
-          "type": "string"
-        },
-        "distinct_racks": {
-          "minimum": 1,
-          "title": "Distinct Racks",
-          "type": "integer"
-        },
-        "throughput_steps_per_second": {
-          "minimum": 0,
-          "title": "Throughput Steps Per Second",
-          "type": "number"
-        },
-        "goodput_samples_per_second": {
-          "minimum": 0,
-          "title": "Goodput Samples Per Second",
-          "type": "number"
-        },
-        "observation_count": {
-          "minimum": 1,
-          "title": "Observation Count",
-          "type": "integer"
-        },
-        "sources": {
-          "items": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "minItems": 1,
-          "title": "Sources",
-          "type": "array"
-        }
-      },
-      "required": [
-        "distinct_racks",
-        "throughput_steps_per_second",
-        "goodput_samples_per_second",
-        "observation_count",
-        "sources"
-      ],
-      "title": "RackSpanRateEstimate",
       "type": "object"
     },
     "PlacementTimingRateEstimate": {
@@ -233,6 +190,9 @@
         "schema_version": {
           "const": "0.1",
           "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
           "title": "Schema Version",
           "type": "string"
         },
@@ -264,27 +224,27 @@
           "type": "array"
         },
         "slowest_worker_step_s": {
-          "exclusiveMinimum": 0,
+          "exclusiveMinimum": 0.0,
           "title": "Slowest Worker Step S",
           "type": "number"
         },
         "collective_s": {
-          "minimum": 0,
+          "minimum": 0.0,
           "title": "Collective S",
           "type": "number"
         },
         "useful_samples_per_step": {
-          "minimum": 0,
+          "minimum": 0.0,
           "title": "Useful Samples Per Step",
           "type": "number"
         },
         "throughput_steps_per_second": {
-          "exclusiveMinimum": 0,
+          "exclusiveMinimum": 0.0,
           "title": "Throughput Steps Per Second",
           "type": "number"
         },
         "goodput_samples_per_second": {
-          "minimum": 0,
+          "minimum": 0.0,
           "title": "Goodput Samples Per Second",
           "type": "number"
         },
@@ -314,6 +274,59 @@
         "sources"
       ],
       "title": "PlacementTimingRateEstimate",
+      "type": "object"
+    },
+    "RackSpanRateEstimate": {
+      "additionalProperties": false,
+      "description": "Measured aggregate training rate for a specific rack count.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "distinct_racks": {
+          "minimum": 1,
+          "title": "Distinct Racks",
+          "type": "integer"
+        },
+        "throughput_steps_per_second": {
+          "minimum": 0.0,
+          "title": "Throughput Steps Per Second",
+          "type": "number"
+        },
+        "goodput_samples_per_second": {
+          "minimum": 0.0,
+          "title": "Goodput Samples Per Second",
+          "type": "number"
+        },
+        "observation_count": {
+          "minimum": 1,
+          "title": "Observation Count",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "distinct_racks",
+        "throughput_steps_per_second",
+        "goodput_samples_per_second",
+        "observation_count",
+        "sources"
+      ],
+      "title": "RackSpanRateEstimate",
       "type": "object"
     }
   },

@@ -13,6 +13,11 @@ from flexfrag.contracts.cluster import (
     Identifier,
 )
 from flexfrag.contracts.interference import GPUPairRateEstimate
+from flexfrag.contracts.performance import (
+    EvaluationMode,
+    require_goodput,
+    validate_job_mode,
+)
 from flexfrag.contracts.validation import validate_active_allocations
 from flexfrag.contracts.workload import JobSpec
 
@@ -46,6 +51,7 @@ class JobRuntimeState(ContractModel):
 class SchedulingRound(ContractModel):
     """Complete normalized input supplied to a scheduling policy."""
 
+    evaluation_mode: EvaluationMode = "learning_goodput"
     round_id: Identifier
     timestamp_s: float = Field(ge=0)
     cluster: ClusterSpec
@@ -57,20 +63,24 @@ class SchedulingRound(ContractModel):
 
     @model_validator(mode="after")
     def validate_round_state(self) -> SchedulingRound:
+        for job in self.jobs:
+            validate_job_mode(job, self.evaluation_mode)
+        if self.evaluation_mode == "learning_goodput":
+            for pair in self.gpu_pair_rates:
+                require_goodput(pair.first_goodput_samples_per_second)
+                require_goodput(pair.second_goodput_samples_per_second)
+            for allocation in self.active_allocations:
+                require_goodput(allocation.expected_goodput_samples_per_second)
         job_ids = [job.job_id for job in self.jobs]
         if len(job_ids) != len(set(job_ids)):
             raise ValueError("scheduling round contains duplicate job IDs")
 
         state_ids = [state.job_id for state in self.job_states]
         if len(state_ids) != len(set(state_ids)):
-            raise ValueError(
-                "scheduling round contains duplicate job-state IDs"
-            )
+            raise ValueError("scheduling round contains duplicate job-state IDs")
 
         if set(job_ids) != set(state_ids):
-            raise ValueError(
-                "every scheduling-round job must have exactly one state"
-            )
+            raise ValueError("every scheduling-round job must have exactly one state")
 
         jobs_by_id = {job.job_id: job for job in self.jobs}
         validate_active_allocations(
@@ -80,43 +90,30 @@ class SchedulingRound(ContractModel):
         )
 
         allocated_job_ids = {
-            allocation.job_id
-            for allocation in self.active_allocations
+            allocation.job_id for allocation in self.active_allocations
         }
         running_job_ids = {
-            state.job_id
-            for state in self.job_states
-            if state.status == "running"
+            state.job_id for state in self.job_states if state.status == "running"
         }
 
         if allocated_job_ids != running_job_ids:
-            raise ValueError(
-                "running jobs and active allocations must match"
-            )
+            raise ValueError("running jobs and active allocations must match")
 
         for job in self.jobs:
             if job.submission_time_s > self.timestamp_s:
-                raise ValueError(
-                    f"job {job.job_id!r} has not been submitted yet"
-                )
+                raise ValueError(f"job {job.job_id!r} has not been submitted yet")
 
             state = next(
-                state
-                for state in self.job_states
-                if state.job_id == job.job_id
+                state for state in self.job_states if state.job_id == job.job_id
             )
             if state.completed_steps > job.total_steps:
-                raise ValueError(
-                    f"job {job.job_id!r} exceeds its total work"
-                )
+                raise ValueError(f"job {job.job_id!r} exceeds its total work")
 
             if (
                 state.last_transition_time_s is not None
                 and state.last_transition_time_s > self.timestamp_s
             ):
-                raise ValueError(
-                    f"job {job.job_id!r} has a future transition time"
-                )
+                raise ValueError(f"job {job.job_id!r} has a future transition time")
 
             if state.transition_end_time_s is not None:
                 if state.status != "running":
@@ -129,10 +126,7 @@ class SchedulingRound(ContractModel):
                         f"job {job.job_id!r} has a transition delay "
                         "without a transition start time"
                     )
-                if (
-                    state.transition_end_time_s
-                    < state.last_transition_time_s
-                ):
+                if state.transition_end_time_s < state.last_transition_time_s:
                     raise ValueError(
                         f"job {job.job_id!r} has a transition end "
                         "before its transition start"
@@ -145,9 +139,7 @@ class SchedulingRound(ContractModel):
                         "while it is not running"
                     )
                 if state.safe_iteration_time_s > self.timestamp_s:
-                    raise ValueError(
-                        f"job {job.job_id!r} has a future safe iteration"
-                    )
+                    raise ValueError(f"job {job.job_id!r} has a future safe iteration")
 
         return self
 
@@ -166,57 +158,35 @@ class SchedulingDecision(ContractModel):
 
     @model_validator(mode="after")
     def validate_decision(self) -> SchedulingDecision:
-        allocation_ids = [
-            allocation.allocation_id for allocation in self.allocations
-        ]
+        allocation_ids = [allocation.allocation_id for allocation in self.allocations]
         if len(allocation_ids) != len(set(allocation_ids)):
-            raise ValueError(
-                "scheduling decision contains duplicate allocation IDs"
-            )
+            raise ValueError("scheduling decision contains duplicate allocation IDs")
 
-        allocated_job_ids = [
-            allocation.job_id for allocation in self.allocations
-        ]
+        allocated_job_ids = [allocation.job_id for allocation in self.allocations]
         if len(allocated_job_ids) != len(set(allocated_job_ids)):
-            raise ValueError(
-                "scheduling decision allocates a job more than once"
-            )
+            raise ValueError("scheduling decision allocates a job more than once")
 
         if len(self.preempt_job_ids) != len(set(self.preempt_job_ids)):
-            raise ValueError(
-                "scheduling decision contains duplicate preemptions"
-            )
+            raise ValueError("scheduling decision contains duplicate preemptions")
 
         if len(self.pending_job_ids) != len(set(self.pending_job_ids)):
-            raise ValueError(
-                "scheduling decision contains duplicate pending jobs"
-            )
+            raise ValueError("scheduling decision contains duplicate pending jobs")
 
         allocated = set(allocated_job_ids)
         preempted = set(self.preempt_job_ids)
         pending = set(self.pending_job_ids)
 
         if allocated & preempted:
-            raise ValueError(
-                "a job cannot be both allocated and preempted"
-            )
+            raise ValueError("a job cannot be both allocated and preempted")
         if allocated & pending:
-            raise ValueError(
-                "a job cannot be both allocated and pending"
-            )
+            raise ValueError("a job cannot be both allocated and pending")
         if preempted & pending:
-            raise ValueError(
-                "a job cannot be both preempted and pending"
-            )
+            raise ValueError("a job cannot be both preempted and pending")
 
         for name, value in self.objective_components.items():
             if not name.strip():
-                raise ValueError(
-                    "objective component names cannot be empty"
-                )
+                raise ValueError("objective component names cannot be empty")
             if not math.isfinite(value):
-                raise ValueError(
-                    f"objective component {name!r} must be finite"
-                )
+                raise ValueError(f"objective component {name!r} must be finite")
 
         return self

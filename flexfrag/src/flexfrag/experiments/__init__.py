@@ -11,6 +11,10 @@ from flexfrag.experiments.configuration_transfer_validation import (
     CpuTransferValidationSummary,
     validate_cpu_profiles_against_holdout,
 )
+from flexfrag.experiments.fixed_work_profiles import (
+    FixedWorkObservation,
+    calibrate_fixed_work_job,
+)
 from flexfrag.experiments.fragmentation_validation import (
     FragmentationValidationPoint,
     FragmentationValidationSummary,
@@ -67,6 +71,8 @@ from flexfrag.experiments.topology_validation import (
 )
 
 __all__ = [
+    "FixedWorkObservation",
+    "calibrate_fixed_work_job",
     "BoundedOracleComparison",
     "ConfigurationObservation",
     "ConfigurationValidationPoint",

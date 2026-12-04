@@ -16,6 +16,10 @@ class GPUPairRateEstimate(ContractModel):
     observation_count: int = Field(ge=1)
     sources: tuple[Identifier, ...]
     first_throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
-    first_goodput_samples_per_second: float = Field(ge=0, allow_inf_nan=False)
+    first_goodput_samples_per_second: float | None = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )
     second_throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
-    second_goodput_samples_per_second: float = Field(ge=0, allow_inf_nan=False)
+    second_goodput_samples_per_second: float | None = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )

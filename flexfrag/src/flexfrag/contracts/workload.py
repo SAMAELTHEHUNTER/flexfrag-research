@@ -39,16 +39,15 @@ class PlacementTimingRateEstimate(ContractModel):
 
     @model_validator(mode="after")
     def validate_timing(self) -> PlacementTimingRateEstimate:
-        ordered = tuple(sorted(
-            self.targets, key=lambda item: (item[0], item[1] or "")
-        ))
+        ordered = tuple(sorted(self.targets, key=lambda item: (item[0], item[1] or "")))
         if self.targets != ordered:
             raise ValueError("timing targets must be in canonical order")
         duration = self.slowest_worker_step_s + self.collective_s
         if not math.isfinite(duration):
             raise ValueError("combined timing duration must be finite")
         if not math.isclose(
-            self.throughput_steps_per_second, 1.0 / duration,
+            self.throughput_steps_per_second,
+            1.0 / duration,
             rel_tol=1e-9,
         ) or not math.isclose(
             self.goodput_samples_per_second,
@@ -74,8 +73,10 @@ class JobConfiguration(ContractModel):
     global_batch_size: int = Field(gt=0)
     local_batch_size: int = Field(gt=0)
     accumulation_steps: int = Field(default=0, ge=0)
-    predicted_throughput_steps_per_second: float = Field(ge=0)
-    predicted_goodput_samples_per_second: float = Field(ge=0)
+    predicted_throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
+    predicted_goodput_samples_per_second: float | None = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )
     rack_span_rates: tuple[RackSpanRateEstimate, ...] = ()
     placement_timing_rates: tuple[PlacementTimingRateEstimate, ...] = ()
     prediction_uncertainty: float = Field(default=0.0, ge=0)
@@ -107,13 +108,9 @@ class JobConfiguration(ContractModel):
         if self.gpu_milli_per_replica == 0 and self.gpu_memory_mib_per_replica:
             raise ValueError("CPU-only configuration cannot request GPU memory")
         if self.gpu_milli_per_replica == 0 and self.gpu_type is not None:
-            raise ValueError(
-                "CPU-only configuration cannot specify a GPU type"
-            )
+            raise ValueError("CPU-only configuration cannot specify a GPU type")
         if self.gpu_milli_per_replica > 0 and self.gpu_type is None:
-            raise ValueError(
-                "GPU configuration must specify a GPU type"
-            )
+            raise ValueError("GPU configuration must specify a GPU type")
         return self
 
     @property
@@ -131,9 +128,7 @@ class JobConfiguration(ContractModel):
     @property
     def effective_batch_size(self) -> int:
         """Samples per optimizer step with zero-based accumulation steps."""
-        return self.local_batch_size * self.replicas * (
-            self.accumulation_steps + 1
-        )
+        return self.local_batch_size * self.replicas * (self.accumulation_steps + 1)
 
 
 class JobSpec(ContractModel):
@@ -159,13 +154,10 @@ class JobSpec(ContractModel):
     @model_validator(mode="after")
     def validate_job_constraints(self) -> JobSpec:
         if self.min_replicas > self.max_replicas:
-            raise ValueError(
-                "minimum replicas cannot exceed maximum replicas"
-            )
+            raise ValueError("minimum replicas cannot exceed maximum replicas")
 
         configuration_ids = [
-            configuration.configuration_id
-            for configuration in self.configurations
+            configuration.configuration_id for configuration in self.configurations
         ]
         if len(configuration_ids) != len(set(configuration_ids)):
             raise ValueError(
@@ -173,11 +165,7 @@ class JobSpec(ContractModel):
             )
 
         for configuration in self.configurations:
-            if not (
-                self.min_replicas
-                <= configuration.replicas
-                <= self.max_replicas
-            ):
+            if not (self.min_replicas <= configuration.replicas <= self.max_replicas):
                 raise ValueError(
                     f"configuration {configuration.configuration_id!r} "
                     "has replicas outside the job limits"
@@ -195,13 +183,8 @@ class JobSpec(ContractModel):
                         "one effective global batch size"
                     )
 
-        if (
-            self.deadline_s is not None
-            and self.deadline_s <= self.submission_time_s
-        ):
-            raise ValueError(
-                "deadline must be later than submission time"
-            )
+        if self.deadline_s is not None and self.deadline_s <= self.submission_time_s:
+            raise ValueError("deadline must be later than submission time")
 
         return self
 
@@ -213,6 +196,5 @@ class JobSpec(ContractModel):
             if configuration.configuration_id == configuration_id:
                 return configuration
         raise KeyError(
-            f"unknown configuration ID for job {self.job_id}: "
-            f"{configuration_id}"
+            f"unknown configuration ID for job {self.job_id}: {configuration_id}"
         )

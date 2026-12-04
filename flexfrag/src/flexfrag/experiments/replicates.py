@@ -6,6 +6,7 @@ from statistics import mean, stdev
 from pydantic import Field
 
 from flexfrag.contracts import ContractModel, Identifier
+from flexfrag.contracts.performance import EvaluationMode
 from flexfrag.experiments.comparison import ComparisonSuite, PairedPolicyDelta
 
 
@@ -24,7 +25,8 @@ class ReplicatePolicySummary(ContractModel):
 
     policy_name: Identifier
     baseline_policy: Identifier
-    estimated_goodput_samples_delta: EmpiricalSpread
+    estimated_goodput_samples_delta: EmpiricalSpread | None
+    estimated_processed_samples_delta: EmpiricalSpread | None = None
     completed_job_count_delta: EmpiricalSpread
     mean_jct_s_delta: EmpiricalSpread | None = None
     mean_pending_s_delta: EmpiricalSpread | None = None
@@ -35,6 +37,7 @@ class ReplicatePolicySummary(ContractModel):
 class ReplicateSummary(ContractModel):
     """Separate, explicitly selected comparable scenario repetitions."""
 
+    evaluation_mode: EvaluationMode = "learning_goodput"
     scenario_ids: tuple[Identifier, ...] = Field(min_length=2)
     baseline_policy: Identifier
     policies: tuple[ReplicatePolicySummary, ...]
@@ -74,9 +77,16 @@ def summarize_replicates(
 
     first = cases[0].scenario
     workload_fields = {
-        "scenario_id", "initial_state", "submissions", "profiles",
-        "rack_span_observations", "distributed_step_observations",
-        "gpu_pair_observations", "demands", "historical_demand_jobs",
+        "scenario_id",
+        "initial_state",
+        "submissions",
+        "profiles",
+        "rack_span_observations",
+        "distributed_step_observations",
+        "gpu_pair_observations",
+        "fixed_work_profiles",
+        "demands",
+        "historical_demand_jobs",
         "historical_demand_source",
     }
     settings = first.model_dump(exclude=workload_fields)
@@ -84,8 +94,9 @@ def summarize_replicates(
         scenario = case.scenario
         if (
             scenario.initial_state.cluster != first.initial_state.cluster
-            or scenario.initial_state.timestamp_s
-            != first.initial_state.timestamp_s
+            or scenario.initial_state.evaluation_mode
+            != first.initial_state.evaluation_mode
+            or scenario.initial_state.timestamp_s != first.initial_state.timestamp_s
             or scenario.model_dump(exclude=workload_fields) != settings
             or case.baseline_policy != suite.baseline_policy
         ):
@@ -100,40 +111,42 @@ def summarize_replicates(
             continue
         differences: list[PairedPolicyDelta] = []
         for case in cases:
-            match = [
-                item for item in case.deltas if item.policy_name == policy_name
-            ]
+            match = [item for item in case.deltas if item.policy_name == policy_name]
             if len(match) != 1:
                 raise ValueError("replicate missing a paired policy delta")
             differences.append(match[0])
 
-        goodput = _spread([
-            item.estimated_goodput_samples_delta for item in differences
-        ])
-        completed = _spread([
-            item.completed_job_count_delta for item in differences
-        ])
-        assert goodput is not None and completed is not None
-        summaries.append(ReplicatePolicySummary(
-            policy_name=policy_name,
-            baseline_policy=suite.baseline_policy,
-            estimated_goodput_samples_delta=goodput,
-            completed_job_count_delta=completed,
-            mean_jct_s_delta=_spread([
-                item.mean_jct_s_delta for item in differences
-            ]),
-            mean_pending_s_delta=_spread([
-                item.mean_pending_s_delta for item in differences
-            ]),
-            final_fragmentation_ratio_delta=_spread([
-                item.final_fragmentation_ratio_delta for item in differences
-            ]),
-            scheduler_p99_s_delta=_spread([
-                item.scheduler_p99_s_delta for item in differences
-            ]),
-        ))
+        goodput = _spread(
+            [item.estimated_goodput_samples_delta for item in differences]
+        )
+        completed = _spread([item.completed_job_count_delta for item in differences])
+        assert completed is not None
+        summaries.append(
+            ReplicatePolicySummary(
+                policy_name=policy_name,
+                baseline_policy=suite.baseline_policy,
+                estimated_goodput_samples_delta=goodput,
+                estimated_processed_samples_delta=_spread(
+                    [item.estimated_processed_samples_delta for item in differences]
+                ),
+                completed_job_count_delta=completed,
+                mean_jct_s_delta=_spread(
+                    [item.mean_jct_s_delta for item in differences]
+                ),
+                mean_pending_s_delta=_spread(
+                    [item.mean_pending_s_delta for item in differences]
+                ),
+                final_fragmentation_ratio_delta=_spread(
+                    [item.final_fragmentation_ratio_delta for item in differences]
+                ),
+                scheduler_p99_s_delta=_spread(
+                    [item.scheduler_p99_s_delta for item in differences]
+                ),
+            )
+        )
 
     return ReplicateSummary(
+        evaluation_mode=first.initial_state.evaluation_mode,
         scenario_ids=ids,
         baseline_policy=suite.baseline_policy,
         policies=tuple(summaries),

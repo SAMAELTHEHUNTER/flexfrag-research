@@ -25,13 +25,9 @@ class ReplicaPlacement(ContractModel):
     @model_validator(mode="after")
     def validate_gpu_device_reference(self) -> ReplicaPlacement:
         if self.gpu_milli == 0 and self.gpu_device_id is not None:
-            raise ValueError(
-                "CPU-only placement cannot specify a GPU device"
-            )
+            raise ValueError("CPU-only placement cannot specify a GPU device")
         if self.gpu_milli > 0 and self.gpu_device_id is None:
-            raise ValueError(
-                "GPU placement must specify a GPU device"
-            )
+            raise ValueError("GPU placement must specify a GPU device")
         return self
 
 
@@ -46,8 +42,10 @@ class Allocation(ContractModel):
         tuple[ReplicaPlacement, ...],
         Field(min_length=1),
     ]
-    expected_throughput_steps_per_second: float = Field(ge=0)
-    expected_goodput_samples_per_second: float = Field(ge=0)
+    expected_throughput_steps_per_second: float = Field(ge=0, allow_inf_nan=False)
+    expected_goodput_samples_per_second: float | None = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )
     migration_cost_s: float = Field(default=0.0, ge=0)
     restart_cost_s: float = Field(default=0.0, ge=0)
     generation: int = Field(default=0, ge=0)
@@ -55,21 +53,16 @@ class Allocation(ContractModel):
 
     @model_validator(mode="after")
     def validate_replica_indices(self) -> Allocation:
-        replica_indices = [
-            placement.replica_index for placement in self.placements
-        ]
+        replica_indices = [placement.replica_index for placement in self.placements]
 
         if len(replica_indices) != len(set(replica_indices)):
             raise ValueError(
-                f"allocation {self.allocation_id!r} contains duplicate "
-                "replica indices"
+                f"allocation {self.allocation_id!r} contains duplicate replica indices"
             )
 
         expected_indices = set(range(len(self.placements)))
         if set(replica_indices) != expected_indices:
-            raise ValueError(
-                "replica indices must be contiguous and start at zero"
-            )
+            raise ValueError("replica indices must be contiguous and start at zero")
 
         return self
 
@@ -79,9 +72,7 @@ class Allocation(ContractModel):
 
     @property
     def total_cpu_millicores(self) -> int:
-        return sum(
-            placement.cpu_millicores for placement in self.placements
-        )
+        return sum(placement.cpu_millicores for placement in self.placements)
 
     @property
     def total_memory_mib(self) -> int:

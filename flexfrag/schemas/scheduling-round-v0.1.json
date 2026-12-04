@@ -47,9 +47,17 @@
           "type": "number"
         },
         "expected_goodput_samples_per_second": {
-          "minimum": 0.0,
-          "title": "Expected Goodput Samples Per Second",
-          "type": "number"
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Goodput Samples Per Second"
         },
         "migration_cost_s": {
           "default": 0.0,
@@ -99,8 +107,7 @@
         "configuration_id",
         "timestamp_s",
         "placements",
-        "expected_throughput_steps_per_second",
-        "expected_goodput_samples_per_second"
+        "expected_throughput_steps_per_second"
       ],
       "title": "Allocation",
       "type": "object"
@@ -229,6 +236,108 @@
       "title": "GPUDeviceSpec",
       "type": "object"
     },
+    "GPUPairRateEstimate": {
+      "additionalProperties": false,
+      "description": "Observed rates for two exact single-replica jobs sharing one GPU.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "first_job_id": {
+          "minLength": 1,
+          "title": "First Job Id",
+          "type": "string"
+        },
+        "first_configuration_id": {
+          "minLength": 1,
+          "title": "First Configuration Id",
+          "type": "string"
+        },
+        "second_job_id": {
+          "minLength": 1,
+          "title": "Second Job Id",
+          "type": "string"
+        },
+        "second_configuration_id": {
+          "minLength": 1,
+          "title": "Second Configuration Id",
+          "type": "string"
+        },
+        "gpu_type": {
+          "minLength": 1,
+          "title": "Gpu Type",
+          "type": "string"
+        },
+        "observation_count": {
+          "minimum": 1,
+          "title": "Observation Count",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "first_throughput_steps_per_second": {
+          "minimum": 0.0,
+          "title": "First Throughput Steps Per Second",
+          "type": "number"
+        },
+        "first_goodput_samples_per_second": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Goodput Samples Per Second"
+        },
+        "second_throughput_steps_per_second": {
+          "minimum": 0.0,
+          "title": "Second Throughput Steps Per Second",
+          "type": "number"
+        },
+        "second_goodput_samples_per_second": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Second Goodput Samples Per Second"
+        }
+      },
+      "required": [
+        "first_job_id",
+        "first_configuration_id",
+        "second_job_id",
+        "second_configuration_id",
+        "gpu_type",
+        "observation_count",
+        "sources",
+        "first_throughput_steps_per_second",
+        "second_throughput_steps_per_second"
+      ],
+      "title": "GPUPairRateEstimate",
+      "type": "object"
+    },
     "JobConfiguration": {
       "additionalProperties": false,
       "description": "One valid resource and performance configuration for a job.",
@@ -323,9 +432,33 @@
           "type": "number"
         },
         "predicted_goodput_samples_per_second": {
-          "minimum": 0.0,
-          "title": "Predicted Goodput Samples Per Second",
-          "type": "number"
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Goodput Samples Per Second"
+        },
+        "rack_span_rates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RackSpanRateEstimate"
+          },
+          "title": "Rack Span Rates",
+          "type": "array"
+        },
+        "placement_timing_rates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlacementTimingRateEstimate"
+          },
+          "title": "Placement Timing Rates",
+          "type": "array"
         },
         "prediction_uncertainty": {
           "default": 0.0,
@@ -374,22 +507,6 @@
           },
           "title": "Attributes",
           "type": "object"
-        },
-        "rack_span_rates": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/RackSpanRateEstimate"
-          },
-          "title": "Rack Span Rates",
-          "type": "array"
-        },
-        "placement_timing_rates": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/PlacementTimingRateEstimate"
-          },
-          "title": "Placement Timing Rates",
-          "type": "array"
         }
       },
       "required": [
@@ -399,8 +516,7 @@
         "memory_mib_per_replica",
         "global_batch_size",
         "local_batch_size",
-        "predicted_throughput_steps_per_second",
-        "predicted_goodput_samples_per_second"
+        "predicted_throughput_steps_per_second"
       ],
       "title": "JobConfiguration",
       "type": "object"
@@ -505,7 +621,7 @@
         "transition_end_time_s": {
           "anyOf": [
             {
-              "minimum": 0,
+              "minimum": 0.0,
               "type": "number"
             },
             {
@@ -518,7 +634,7 @@
         "safe_iteration_time_s": {
           "anyOf": [
             {
-              "minimum": 0,
+              "minimum": 0.0,
               "type": "number"
             },
             {
@@ -770,6 +886,152 @@
       "title": "NodeSpec",
       "type": "object"
     },
+    "PlacementTimingRateEstimate": {
+      "additionalProperties": false,
+      "description": "Measured slowest-worker and collective timing for exact devices.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "targets": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            ],
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        },
+        "slowest_worker_step_s": {
+          "exclusiveMinimum": 0.0,
+          "title": "Slowest Worker Step S",
+          "type": "number"
+        },
+        "collective_s": {
+          "minimum": 0.0,
+          "title": "Collective S",
+          "type": "number"
+        },
+        "useful_samples_per_step": {
+          "minimum": 0.0,
+          "title": "Useful Samples Per Step",
+          "type": "number"
+        },
+        "throughput_steps_per_second": {
+          "exclusiveMinimum": 0.0,
+          "title": "Throughput Steps Per Second",
+          "type": "number"
+        },
+        "goodput_samples_per_second": {
+          "minimum": 0.0,
+          "title": "Goodput Samples Per Second",
+          "type": "number"
+        },
+        "observation_count": {
+          "minimum": 1,
+          "title": "Observation Count",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "targets",
+        "slowest_worker_step_s",
+        "collective_s",
+        "useful_samples_per_step",
+        "throughput_steps_per_second",
+        "goodput_samples_per_second",
+        "observation_count",
+        "sources"
+      ],
+      "title": "PlacementTimingRateEstimate",
+      "type": "object"
+    },
+    "RackSpanRateEstimate": {
+      "additionalProperties": false,
+      "description": "Measured aggregate training rate for a specific rack count.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1",
+          "default": "0.1",
+          "enum": [
+            "0.1"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "distinct_racks": {
+          "minimum": 1,
+          "title": "Distinct Racks",
+          "type": "integer"
+        },
+        "throughput_steps_per_second": {
+          "minimum": 0.0,
+          "title": "Throughput Steps Per Second",
+          "type": "number"
+        },
+        "goodput_samples_per_second": {
+          "minimum": 0.0,
+          "title": "Goodput Samples Per Second",
+          "type": "number"
+        },
+        "observation_count": {
+          "minimum": 1,
+          "title": "Observation Count",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "distinct_racks",
+        "throughput_steps_per_second",
+        "goodput_samples_per_second",
+        "observation_count",
+        "sources"
+      ],
+      "title": "RackSpanRateEstimate",
+      "type": "object"
+    },
     "ReplicaPlacement": {
       "additionalProperties": false,
       "description": "Resources reserved for one replica on one cluster node.",
@@ -855,231 +1117,6 @@
       ],
       "title": "ReplicaPlacement",
       "type": "object"
-    },
-    "GPUPairRateEstimate": {
-      "additionalProperties": false,
-      "description": "Observed rates for two exact single-replica jobs sharing one GPU.",
-      "properties": {
-        "schema_version": {
-          "const": "0.1",
-          "default": "0.1",
-          "title": "Schema Version",
-          "type": "string"
-        },
-        "first_job_id": {
-          "minLength": 1,
-          "title": "First Job Id",
-          "type": "string"
-        },
-        "first_configuration_id": {
-          "minLength": 1,
-          "title": "First Configuration Id",
-          "type": "string"
-        },
-        "second_job_id": {
-          "minLength": 1,
-          "title": "Second Job Id",
-          "type": "string"
-        },
-        "second_configuration_id": {
-          "minLength": 1,
-          "title": "Second Configuration Id",
-          "type": "string"
-        },
-        "gpu_type": {
-          "minLength": 1,
-          "title": "Gpu Type",
-          "type": "string"
-        },
-        "observation_count": {
-          "minimum": 1,
-          "title": "Observation Count",
-          "type": "integer"
-        },
-        "sources": {
-          "items": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "title": "Sources",
-          "type": "array"
-        },
-        "first_throughput_steps_per_second": {
-          "minimum": 0,
-          "title": "First Throughput Steps Per Second",
-          "type": "number"
-        },
-        "first_goodput_samples_per_second": {
-          "minimum": 0,
-          "title": "First Goodput Samples Per Second",
-          "type": "number"
-        },
-        "second_throughput_steps_per_second": {
-          "minimum": 0,
-          "title": "Second Throughput Steps Per Second",
-          "type": "number"
-        },
-        "second_goodput_samples_per_second": {
-          "minimum": 0,
-          "title": "Second Goodput Samples Per Second",
-          "type": "number"
-        }
-      },
-      "required": [
-        "first_job_id",
-        "first_configuration_id",
-        "second_job_id",
-        "second_configuration_id",
-        "gpu_type",
-        "observation_count",
-        "sources",
-        "first_throughput_steps_per_second",
-        "first_goodput_samples_per_second",
-        "second_throughput_steps_per_second",
-        "second_goodput_samples_per_second"
-      ],
-      "title": "GPUPairRateEstimate",
-      "type": "object"
-    },
-    "RackSpanRateEstimate": {
-      "additionalProperties": false,
-      "description": "Measured aggregate training rate for a specific rack count.",
-      "properties": {
-        "schema_version": {
-          "const": "0.1",
-          "default": "0.1",
-          "title": "Schema Version",
-          "type": "string"
-        },
-        "distinct_racks": {
-          "minimum": 1,
-          "title": "Distinct Racks",
-          "type": "integer"
-        },
-        "throughput_steps_per_second": {
-          "minimum": 0,
-          "title": "Throughput Steps Per Second",
-          "type": "number"
-        },
-        "goodput_samples_per_second": {
-          "minimum": 0,
-          "title": "Goodput Samples Per Second",
-          "type": "number"
-        },
-        "observation_count": {
-          "minimum": 1,
-          "title": "Observation Count",
-          "type": "integer"
-        },
-        "sources": {
-          "items": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "minItems": 1,
-          "title": "Sources",
-          "type": "array"
-        }
-      },
-      "required": [
-        "distinct_racks",
-        "throughput_steps_per_second",
-        "goodput_samples_per_second",
-        "observation_count",
-        "sources"
-      ],
-      "title": "RackSpanRateEstimate",
-      "type": "object"
-    },
-    "PlacementTimingRateEstimate": {
-      "additionalProperties": false,
-      "description": "Measured slowest-worker and collective timing for exact devices.",
-      "properties": {
-        "schema_version": {
-          "const": "0.1",
-          "default": "0.1",
-          "title": "Schema Version",
-          "type": "string"
-        },
-        "targets": {
-          "items": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "anyOf": [
-                  {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            ],
-            "type": "array"
-          },
-          "minItems": 1,
-          "title": "Targets",
-          "type": "array"
-        },
-        "slowest_worker_step_s": {
-          "exclusiveMinimum": 0,
-          "title": "Slowest Worker Step S",
-          "type": "number"
-        },
-        "collective_s": {
-          "minimum": 0,
-          "title": "Collective S",
-          "type": "number"
-        },
-        "useful_samples_per_step": {
-          "minimum": 0,
-          "title": "Useful Samples Per Step",
-          "type": "number"
-        },
-        "throughput_steps_per_second": {
-          "exclusiveMinimum": 0,
-          "title": "Throughput Steps Per Second",
-          "type": "number"
-        },
-        "goodput_samples_per_second": {
-          "minimum": 0,
-          "title": "Goodput Samples Per Second",
-          "type": "number"
-        },
-        "observation_count": {
-          "minimum": 1,
-          "title": "Observation Count",
-          "type": "integer"
-        },
-        "sources": {
-          "items": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "minItems": 1,
-          "title": "Sources",
-          "type": "array"
-        }
-      },
-      "required": [
-        "targets",
-        "slowest_worker_step_s",
-        "collective_s",
-        "useful_samples_per_step",
-        "throughput_steps_per_second",
-        "goodput_samples_per_second",
-        "observation_count",
-        "sources"
-      ],
-      "title": "PlacementTimingRateEstimate",
-      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -1092,6 +1129,15 @@
         "0.1"
       ],
       "title": "Schema Version",
+      "type": "string"
+    },
+    "evaluation_mode": {
+      "default": "learning_goodput",
+      "enum": [
+        "learning_goodput",
+        "fixed_work"
+      ],
+      "title": "Evaluation Mode",
       "type": "string"
     },
     "round_id": {

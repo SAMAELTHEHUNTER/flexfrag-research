@@ -22,9 +22,7 @@ def apply_job_submission(
         )
 
     if any(job.job_id == event.job.job_id for job in state.jobs):
-        raise JobAdmissionError(
-            f"job already admitted: {event.job.job_id}"
-        )
+        raise JobAdmissionError(f"job already admitted: {event.job.job_id}")
 
     next_jobs = tuple(
         sorted(
@@ -49,6 +47,7 @@ def apply_job_submission(
     return SimulationState(
         timestamp_s=state.timestamp_s,
         round_index=state.round_index,
+        evaluation_mode=state.evaluation_mode,
         cluster=state.cluster,
         jobs=next_jobs,
         job_states=next_job_states,

@@ -26,22 +26,17 @@ def repeated_suite() -> ComparisonSuite:
         "predicted_goodput_samples_per_second"
     ] = 24.0
     second = ExperimentScenario.model_validate(second_values)
-    return run_comparison_suite(
-        (first, second), ("fifo", "reference", "noop")
-    )
+    return run_comparison_suite((first, second), ("fifo", "reference", "noop"))
 
 
 def test_empirical_paired_spread_and_missing_jct() -> None:
     suite = repeated_suite()
-    summary = summarize_replicates(
-        suite, ("tiny-gpu", "tiny-repeat-2")
-    )
+    summary = summarize_replicates(suite, ("tiny-gpu", "tiny-repeat-2"))
     assert summary.baseline_policy == "fifo"
-    assert [item.policy_name for item in summary.policies] == [
-        "reference", "noop"
-    ]
+    assert [item.policy_name for item in summary.policies] == ["reference", "noop"]
     noop = summary.policies[1]
     spread = noop.estimated_goodput_samples_delta
+    assert spread is not None
     assert spread.count == 2
     assert spread.mean == -280.0
     assert spread.sample_std == pytest.approx(math.sqrt(3200))
@@ -78,11 +73,21 @@ def test_replicate_cli_reads_comparison_and_writes_summary(
     comparison = tmp_path / "comparison.json"
     comparison.write_text(repeated_suite().model_dump_json(), encoding="utf-8")
     output = tmp_path / "reports" / "spread.json"
-    assert main([
-        str(comparison), "--scenario-ids", "tiny-gpu", "tiny-repeat-2",
-        "--output", str(output),
-    ]) == 0
+    assert (
+        main(
+            [
+                str(comparison),
+                "--scenario-ids",
+                "tiny-gpu",
+                "tiny-repeat-2",
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert ReplicateSummary.model_validate(payload).scenario_ids == (
-        "tiny-gpu", "tiny-repeat-2"
+        "tiny-gpu",
+        "tiny-repeat-2",
     )

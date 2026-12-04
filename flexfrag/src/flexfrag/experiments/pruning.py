@@ -55,18 +55,24 @@ def compare_pareto_pruning(
         for allocation in state.active_allocations
     }
     pruned_jobs = tuple(
-        JobSpec.model_validate({
-            **job.model_dump(),
-            "configurations": pareto_configurations(
-                job.configurations,
-                current_configuration_id=previous.get(job.job_id),
-            ),
-        })
+        JobSpec.model_validate(
+            {
+                **job.model_dump(),
+                "configurations": pareto_configurations(
+                    job.configurations,
+                    evaluation_mode=state.evaluation_mode,
+                    current_configuration_id=previous.get(job.job_id),
+                ),
+            }
+        )
         for job in state.jobs
     )
-    pruned_state = SimulationState.model_validate({
-        **state.model_dump(), "jobs": pruned_jobs,
-    })
+    pruned_state = SimulationState.model_validate(
+        {
+            **state.model_dump(),
+            "jobs": pruned_jobs,
+        }
+    )
 
     def best(
         candidate_state: SimulationState,

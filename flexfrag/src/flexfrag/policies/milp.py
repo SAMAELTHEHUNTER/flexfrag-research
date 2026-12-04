@@ -38,8 +38,7 @@ def _option_key(allocation: Allocation) -> OptionKey:
         allocation.job_id,
         allocation.configuration_id,
         tuple(
-            (p.replica_index, p.node_id, p.gpu_device_id)
-            for p in allocation.placements
+            (p.replica_index, p.node_id, p.gpu_device_id) for p in allocation.placements
         ),
     )
 
@@ -72,8 +71,7 @@ def solve_small_milp(
     if type(max_decisions) is not int or max_decisions < 1:
         raise ValueError("max_decisions must be a positive integer")
     if max_simultaneous_migrations is not None and (
-        type(max_simultaneous_migrations) is not int
-        or max_simultaneous_migrations < 0
+        type(max_simultaneous_migrations) is not int or max_simultaneous_migrations < 0
     ):
         raise ValueError("max_simultaneous_migrations must be nonnegative")
     if not demands:
@@ -105,58 +103,83 @@ def solve_small_milp(
         key: pulp.LpVariable(f"x_{index}", cat="Binary")
         for index, key in enumerate(options)
     }
-    y = [
-        pulp.LpVariable(f"y_{index}", cat="Binary")
-        for index in range(len(decisions))
-    ]
+    y = [pulp.LpVariable(f"y_{index}", cat="Binary") for index in range(len(decisions))]
     model += pulp.lpSum(y) == 1, "choose_complete_decision"
     for index, key in enumerate(options):
-        model += x[key] == pulp.lpSum(
-            y[i]
-            for i, decision in enumerate(decisions)
-            if any(_option_key(a) == key for a in decision.allocations)
-        ), f"link_option_{index}"
+        model += (
+            x[key]
+            == pulp.lpSum(
+                y[i]
+                for i, decision in enumerate(decisions)
+                if any(_option_key(a) == key for a in decision.allocations)
+            ),
+            f"link_option_{index}",
+        )
 
     for job in state.jobs:
-        model += pulp.lpSum(
-            x[key] for key in options if key[0] == job.job_id
-        ) <= 1, f"one_option_{job.job_id}"
+        model += (
+            pulp.lpSum(x[key] for key in options if key[0] == job.job_id) <= 1,
+            f"one_option_{job.job_id}",
+        )
 
     for node in state.cluster.nodes:
-        model += pulp.lpSum(
-            x[key] * sum(
-                p.cpu_millicores
-                for p in allocation.placements if p.node_id == node.node_id
-            )
-            for key, allocation in options.items()
-        ) <= node.cpu_millicores, f"cpu_{node.node_id}"
-        model += pulp.lpSum(
-            x[key] * sum(
-                p.memory_mib
-                for p in allocation.placements if p.node_id == node.node_id
-            )
-            for key, allocation in options.items()
-        ) <= node.memory_mib, f"memory_{node.node_id}"
-        for gpu in node.gpus:
-            model += pulp.lpSum(
-                x[key] * sum(
-                    p.gpu_milli for p in allocation.placements
-                    if p.node_id == node.node_id
-                    and p.gpu_device_id == gpu.device_id
-                )
-                for key, allocation in options.items()
-            ) <= gpu.capacity_milli, f"share_{node.node_id}_{gpu.device_id}"
-            model += pulp.lpSum(
-                x[key] * sum(
-                    state.job_by_id(allocation.job_id)
-                    .configuration_by_id(allocation.configuration_id)
-                    .gpu_memory_mib_per_replica
+        model += (
+            pulp.lpSum(
+                x[key]
+                * sum(
+                    p.cpu_millicores
                     for p in allocation.placements
                     if p.node_id == node.node_id
-                    and p.gpu_device_id == gpu.device_id
                 )
                 for key, allocation in options.items()
-            ) <= gpu.memory_mib, f"gpu_memory_{node.node_id}_{gpu.device_id}"
+            )
+            <= node.cpu_millicores,
+            f"cpu_{node.node_id}",
+        )
+        model += (
+            pulp.lpSum(
+                x[key]
+                * sum(
+                    p.memory_mib
+                    for p in allocation.placements
+                    if p.node_id == node.node_id
+                )
+                for key, allocation in options.items()
+            )
+            <= node.memory_mib,
+            f"memory_{node.node_id}",
+        )
+        for gpu in node.gpus:
+            model += (
+                pulp.lpSum(
+                    x[key]
+                    * sum(
+                        p.gpu_milli
+                        for p in allocation.placements
+                        if p.node_id == node.node_id
+                        and p.gpu_device_id == gpu.device_id
+                    )
+                    for key, allocation in options.items()
+                )
+                <= gpu.capacity_milli,
+                f"share_{node.node_id}_{gpu.device_id}",
+            )
+            model += (
+                pulp.lpSum(
+                    x[key]
+                    * sum(
+                        state.job_by_id(allocation.job_id)
+                        .configuration_by_id(allocation.configuration_id)
+                        .gpu_memory_mib_per_replica
+                        for p in allocation.placements
+                        if p.node_id == node.node_id
+                        and p.gpu_device_id == gpu.device_id
+                    )
+                    for key, allocation in options.items()
+                )
+                <= gpu.memory_mib,
+                f"gpu_memory_{node.node_id}_{gpu.device_id}",
+            )
 
     scores = [
         score_decision_objective(state, decision, demands, parameters).value
@@ -171,12 +194,15 @@ def solve_small_milp(
         for next_state in (apply_decision(state, decision) for decision in decisions)
     ]
     if max_simultaneous_migrations is not None:
-        model += pulp.lpSum(
-            y[i] * migrations[i] for i in range(len(decisions))
-        ) <= max_simultaneous_migrations, "migration_limit"
-    model += pulp.lpSum(
-        y[i] * scores[i] for i in range(len(decisions))
-    ), "exact_decision_objective"
+        model += (
+            pulp.lpSum(y[i] * migrations[i] for i in range(len(decisions)))
+            <= max_simultaneous_migrations,
+            "migration_limit",
+        )
+    model += (
+        pulp.lpSum(y[i] * scores[i] for i in range(len(decisions))),
+        "exact_decision_objective",
+    )
 
     solver = pulp.PULP_CBC_CMD(msg=False)
     if not solver.available():
@@ -217,8 +243,7 @@ class SmallMilpPolicy:
         self._max_simultaneous_migrations = max_simultaneous_migrations
         self._max_decisions = max_decisions
         if recent_demand_window_s is not None and (
-            not math.isfinite(recent_demand_window_s)
-            or recent_demand_window_s <= 0
+            not math.isfinite(recent_demand_window_s) or recent_demand_window_s <= 0
         ):
             raise ValueError("recent demand window must be finite and positive")
         self._recent_demand_window_s = recent_demand_window_s
@@ -227,9 +252,7 @@ class SmallMilpPolicy:
     def name(self) -> str:
         return "milp"
 
-    def schedule(
-        self, scheduling_round: SchedulingRound
-    ) -> SchedulingDecision:
+    def schedule(self, scheduling_round: SchedulingRound) -> SchedulingDecision:
         demands = (
             demands_from_recent_arrivals(
                 scheduling_round,
@@ -241,6 +264,7 @@ class SmallMilpPolicy:
         )
         score_state = SimulationState(
             timestamp_s=scheduling_round.timestamp_s,
+            evaluation_mode=scheduling_round.evaluation_mode,
             cluster=scheduling_round.cluster,
             jobs=scheduling_round.jobs,
             job_states=scheduling_round.job_states,

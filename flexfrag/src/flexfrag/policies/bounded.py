@@ -74,8 +74,7 @@ class BoundedCandidatePolicy:
             if not math.isfinite(cost) or cost < 0:
                 raise ValueError(f"{name} must be finite and nonnegative")
         if max_decision_time_s is not None and (
-            not math.isfinite(max_decision_time_s)
-            or max_decision_time_s <= 0
+            not math.isfinite(max_decision_time_s) or max_decision_time_s <= 0
         ):
             raise ValueError("max_decision_time_s must be finite and positive")
         if max_pending_wait_s is not None and (
@@ -89,9 +88,7 @@ class BoundedCandidatePolicy:
         self._parameters = parameters
         self._max_placement_probes = max_placement_probes
         self._max_objective_evaluations = max_objective_evaluations
-        self._max_placements_per_configuration = (
-            max_placements_per_configuration
-        )
+        self._max_placements_per_configuration = max_placements_per_configuration
         self._restart_cost_s = restart_cost_s
         self._migration_cost_s = migration_cost_s
         self._max_decision_time_s = max_decision_time_s
@@ -106,8 +103,7 @@ class BoundedCandidatePolicy:
         self._saturation_fraction = saturation_fraction
         self._max_intermediate_levels = max_intermediate_levels
         if recent_demand_window_s is not None and (
-            not math.isfinite(recent_demand_window_s)
-            or recent_demand_window_s <= 0
+            not math.isfinite(recent_demand_window_s) or recent_demand_window_s <= 0
         ):
             raise ValueError("recent demand window must be finite and positive")
         self._recent_demand_window_s = recent_demand_window_s
@@ -120,9 +116,7 @@ class BoundedCandidatePolicy:
     def max_pending_wait_s(self) -> float | None:
         return self._max_pending_wait_s
 
-    def schedule(
-        self, scheduling_round: SchedulingRound
-    ) -> SchedulingDecision:
+    def schedule(self, scheduling_round: SchedulingRound) -> SchedulingDecision:
         start_s = perf_counter()
         demands = (
             demands_from_recent_arrivals(
@@ -149,6 +143,7 @@ class BoundedCandidatePolicy:
             job.job_id: (
                 select_profiled_candidates(
                     job,
+                    evaluation_mode=scheduling_round.evaluation_mode,
                     current_configuration_id=current_configuration_ids.get(job.job_id),
                     saturation_fraction=self._saturation_fraction,
                     max_intermediate_levels=self._max_intermediate_levels,
@@ -156,6 +151,7 @@ class BoundedCandidatePolicy:
                 if self._profile_guided_candidates
                 else pareto_configurations(
                     job.configurations,
+                    evaluation_mode=scheduling_round.evaluation_mode,
                     current_configuration_id=current_configuration_ids.get(job.job_id),
                 )
             )
@@ -166,19 +162,15 @@ class BoundedCandidatePolicy:
             for job in scheduling_round.jobs
         )
         status_by_id = {
-            state.job_id: state.status
-            for state in scheduling_round.job_states
+            state.job_id: state.status for state in scheduling_round.job_states
         }
-        states_by_id = {
-            state.job_id: state for state in scheduling_round.job_states
-        }
+        states_by_id = {state.job_id: state for state in scheduling_round.job_states}
 
         def can_reconfigure(job_id: str) -> bool:
             current = states_by_id[job_id]
             if (
                 jobs_by_id[job_id].preserve_effective_batch
-                and current.safe_iteration_time_s
-                != scheduling_round.timestamp_s
+                and current.safe_iteration_time_s != scheduling_round.timestamp_s
             ):
                 return False
             if (
@@ -188,12 +180,14 @@ class BoundedCandidatePolicy:
                 return False
             return (
                 current.last_transition_time_s is None
-                or scheduling_round.timestamp_s
-                - current.last_transition_time_s >= self._min_residence_s
+                or scheduling_round.timestamp_s - current.last_transition_time_s
+                >= self._min_residence_s
             )
+
         pending = sorted(
             (
-                job for job in scheduling_round.jobs
+                job
+                for job in scheduling_round.jobs
                 if status_by_id[job.job_id] == "pending"
             ),
             key=lambda job: (job.submission_time_s, job.job_id),
@@ -207,6 +201,7 @@ class BoundedCandidatePolicy:
         }
         score_state = SimulationState(
             timestamp_s=scheduling_round.timestamp_s,
+            evaluation_mode=scheduling_round.evaluation_mode,
             cluster=scheduling_round.cluster,
             jobs=scheduling_round.jobs,
             job_states=scheduling_round.job_states,
@@ -235,8 +230,18 @@ class BoundedCandidatePolicy:
                 count = attributes.get("profile_observation_count")
                 if not isinstance(count, int) or isinstance(count, bool) or count < 2:
                     return False
-            upper = old.get("profile_goodput_max_samples_per_second")
-            lower = new.get("profile_goodput_min_samples_per_second")
+            prefix = (
+                "profile_throughput"
+                if scheduling_round.evaluation_mode == "fixed_work"
+                else "profile_goodput"
+            )
+            suffix = (
+                "steps_per_second"
+                if scheduling_round.evaluation_mode == "fixed_work"
+                else "samples_per_second"
+            )
+            upper = old.get(f"{prefix}_max_{suffix}")
+            lower = new.get(f"{prefix}_min_{suffix}")
             if (
                 not isinstance(upper, int | float)
                 or isinstance(upper, bool)
@@ -244,11 +249,7 @@ class BoundedCandidatePolicy:
                 or isinstance(lower, bool)
             ):
                 return False
-            return (
-                math.isfinite(upper)
-                and math.isfinite(lower)
-                and lower > upper
-            )
+            return math.isfinite(upper) and math.isfinite(lower) and lower > upper
 
         def decision_for(
             selected: tuple[Allocation, ...],
@@ -259,15 +260,11 @@ class BoundedCandidatePolicy:
                 decision_id=f"bounded-{scheduling_round.round_id}-{number}",
                 round_id=scheduling_round.round_id,
                 timestamp_s=scheduling_round.timestamp_s,
-                allocations=tuple(
-                    sorted(selected, key=lambda item: item.job_id)
-                ),
+                allocations=tuple(sorted(selected, key=lambda item: item.job_id)),
                 pending_job_ids=tuple(
                     job.job_id for job in pending if job.job_id not in allocated
                 ),
-                preempt_job_ids=tuple(
-                    sorted(originally_running - allocated)
-                ),
+                preempt_job_ids=tuple(sorted(originally_running - allocated)),
             )
 
         def fairness_key(selected: tuple[Allocation, ...]) -> tuple[int, float, int]:
@@ -380,9 +377,7 @@ class BoundedCandidatePolicy:
                 remaining = tuple(
                     item for item in allocations if item.job_id != previous.job_id
                 )
-                for replacement in candidate_allocations(
-                    previous.job_id, remaining
-                ):
+                for replacement in candidate_allocations(previous.job_id, remaining):
                     if (
                         evaluations >= self._max_objective_evaluations
                         or probes >= self._max_placement_probes
@@ -390,8 +385,7 @@ class BoundedCandidatePolicy:
                     ):
                         break
                     if (
-                        replacement.configuration_id
-                        == previous.configuration_id
+                        replacement.configuration_id == previous.configuration_id
                         and replacement.placements == previous.placements
                     ):
                         continue
@@ -427,12 +421,9 @@ class BoundedCandidatePolicy:
                     ):
                         continue
                     remaining = tuple(
-                        item for item in allocations
-                        if item.job_id != previous.job_id
+                        item for item in allocations if item.job_id != previous.job_id
                     )
-                    for candidate in candidate_allocations(
-                        job.job_id, remaining
-                    ):
+                    for candidate in candidate_allocations(job.job_id, remaining):
                         if (
                             evaluations >= self._max_objective_evaluations
                             or time_expired()

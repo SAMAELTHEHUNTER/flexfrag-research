@@ -31,12 +31,9 @@ class ReferencePolicy:
             raise ValueError("fragmentation demands cannot be empty")
 
         if max_pending_wait_s is not None and (
-            not math.isfinite(max_pending_wait_s)
-            or max_pending_wait_s <= 0
+            not math.isfinite(max_pending_wait_s) or max_pending_wait_s <= 0
         ):
-            raise ValueError(
-                "max_pending_wait_s must be finite and positive"
-            )
+            raise ValueError("max_pending_wait_s must be finite and positive")
 
         for name, cost in (
             ("restart_cost_s", restart_cost_s),
@@ -51,8 +48,7 @@ class ReferencePolicy:
         self._restart_cost_s = restart_cost_s
         self._migration_cost_s = migration_cost_s
         if recent_demand_window_s is not None and (
-            not math.isfinite(recent_demand_window_s)
-            or recent_demand_window_s <= 0
+            not math.isfinite(recent_demand_window_s) or recent_demand_window_s <= 0
         ):
             raise ValueError("recent demand window must be finite and positive")
         self._recent_demand_window_s = recent_demand_window_s
@@ -100,6 +96,7 @@ class ReferencePolicy:
         # generated round ID is used only while scoring candidates.
         score_state = SimulationState(
             timestamp_s=scheduling_round.timestamp_s,
+            evaluation_mode=scheduling_round.evaluation_mode,
             cluster=scheduling_round.cluster,
             jobs=scheduling_round.jobs,
             job_states=scheduling_round.job_states,
@@ -138,15 +135,11 @@ class ReferencePolicy:
             {
                 **selected.model_dump(),
                 "objective_components": {
-                    "weighted_goodput_samples_per_second": (
-                        selected_score.weighted_goodput_samples_per_second
-                    ),
+                    **selected_score.reward_components,
                     "delta_unusable_gpu_milli": (
                         selected_score.delta_unusable_gpu_milli
                     ),
-                    "new_transition_delay_s": (
-                        selected_score.new_transition_delay_s
-                    ),
+                    "new_transition_delay_s": (selected_score.new_transition_delay_s),
                     "served_pending_wait_weighted_s": (
                         selected_score.served_pending_wait_weighted_s
                     ),
