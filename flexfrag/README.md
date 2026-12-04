@@ -643,3 +643,7 @@ A passed source audit does not establish native decision parity.
 A native Go overlay fixture checks eight hand-computed FGD score/device cases;
 see [native FGD fixture](docs/native-fgd-fixture.md). Full scheduler execution
 and FlexFrag adapter parity remain separate gates.
+
+An opt-in `fgd_fifo_adapter` now joins the fixed-work runner with explicit rigid,
+same-node constraints; see [FGD placement adapter](docs/fgd-adapter.md). Its eight
+component cases can be checked against retained native evidence.

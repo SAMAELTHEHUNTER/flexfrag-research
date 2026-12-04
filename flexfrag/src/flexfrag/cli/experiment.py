@@ -30,8 +30,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--policy",
         choices=(
-            "reference", "bounded", "milp", "fifo", "best_fit", "noop",
-            "both", "all",
+            "reference",
+            "bounded",
+            "milp",
+            "fifo",
+            "best_fit",
+            "noop",
+            "fgd_fifo_adapter",
+            "both",
+            "all",
         ),
         default="all",
     )
@@ -42,14 +49,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def write_result(
         policy_name: Literal[
-            "reference", "bounded", "milp", "fifo", "best_fit", "noop"
+            "reference",
+            "bounded",
+            "milp",
+            "fifo",
+            "best_fit",
+            "noop",
+            "fgd_fifo_adapter",
         ],
     ) -> None:
         result = run_scenario(scenario, policy_name)
-        destination = (
-            args.output_dir
-            / f"{scenario.scenario_id}-{policy_name}.json"
-        )
+        destination = args.output_dir / f"{scenario.scenario_id}-{policy_name}.json"
         payload = {
             "scenario": scenario.model_dump(mode="json"),
             "result": result.model_dump(mode="json"),
@@ -64,6 +74,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         write_result("reference")
     if args.policy == "bounded":
         write_result("bounded")
+    if args.policy == "fgd_fifo_adapter":
+        write_result("fgd_fifo_adapter")
     if args.policy == "milp":
         write_result("milp")
     if args.policy in ("fifo", "all"):

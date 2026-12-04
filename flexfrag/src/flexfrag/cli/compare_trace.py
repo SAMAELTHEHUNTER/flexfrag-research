@@ -10,7 +10,15 @@ from flexfrag.adapters import load_job_trace, scenario_from_traces
 from flexfrag.cli.experiment import load_scenario
 from flexfrag.experiments.comparison import PolicyName, run_comparison_suite
 
-POLICIES = ("reference", "bounded", "milp", "fifo", "best_fit", "noop")
+POLICIES = (
+    "reference",
+    "bounded",
+    "milp",
+    "fifo",
+    "best_fit",
+    "noop",
+    "fgd_fifo_adapter",
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -23,7 +31,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--history-source", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
-        "--policies", nargs="+", choices=POLICIES,
+        "--policies",
+        nargs="+",
+        choices=POLICIES,
         default=("reference", "bounded", "fifo", "best_fit", "noop"),
     )
     parser.add_argument("--baseline", choices=POLICIES, default="fifo")
@@ -44,8 +54,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
-        json.dumps(suite.model_dump(mode="json"), indent=2, sort_keys=True)
-        + "\n",
+        json.dumps(suite.model_dump(mode="json"), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     print(args.output)

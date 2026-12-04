@@ -9,7 +9,9 @@ from flexfrag.contracts import ContractModel, Identifier
 from flexfrag.experiments.runner import ExperimentResult
 from flexfrag.experiments.scenario import ExperimentScenario, run_scenario
 
-PolicyName = Literal["reference", "bounded", "milp", "fifo", "best_fit", "noop"]
+PolicyName = Literal[
+    "reference", "bounded", "milp", "fifo", "best_fit", "noop", "fgd_fifo_adapter"
+]
 
 
 class PairedPolicyDelta(ContractModel):

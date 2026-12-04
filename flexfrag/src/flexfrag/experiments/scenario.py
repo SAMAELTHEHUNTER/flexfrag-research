@@ -28,6 +28,7 @@ from flexfrag.metrics import FragmentationDemand, demands_from_history
 from flexfrag.policies import (
     BestFitPolicy,
     BoundedCandidatePolicy,
+    FGDFIFOAdapterPolicy,
     FIFOPolicy,
     NoOpPolicy,
     ReferencePolicy,
@@ -264,7 +265,9 @@ class ExperimentScenario(ContractModel):
 
 def run_scenario(
     scenario: ExperimentScenario,
-    policy_name: Literal["reference", "bounded", "milp", "fifo", "best_fit", "noop"],
+    policy_name: Literal[
+        "reference", "bounded", "milp", "fifo", "best_fit", "noop", "fgd_fifo_adapter"
+    ],
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
 
@@ -316,6 +319,17 @@ def run_scenario(
             restart_cost_s=scenario.restart_cost_s,
             migration_cost_s=scenario.migration_cost_s,
         )
+    elif policy_name == "fgd_fifo_adapter":
+        if (
+            scenario.restart_cost_s
+            or scenario.migration_cost_s
+            or scenario.max_pending_wait_s is not None
+            or scenario.recent_demand_window_s is not None
+        ):
+            raise ValueError(
+                "FGD adapter rejects transition costs and fairness/history windows"
+            )
+        policy = FGDFIFOAdapterPolicy(demands)
     elif policy_name == "fifo":
         policy = FIFOPolicy(
             restart_cost_s=scenario.restart_cost_s,

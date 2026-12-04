@@ -188,3 +188,18 @@ See [upstream baseline audit](upstream-baseline-audit.md).
   followed by common-wrapper multi-job completion checks.
 
 See [native FGD fixture](native-fgd-fixture.md).
+
+## Constrained FGD port and common-runner integration
+
+- Added `fgd_fifo_adapter`: native-score CPU/GPU port plus explicit FIFO/backfill,
+  same-node atomic placement and the shared memory/resource feasibility validator.
+- Added retained-native-evidence reconciliation for eight score/device cases, with
+  source hashes linking the port, native report and decision diagnostics.
+- Common full/truncated queue checks conserve work and preserve completed-only
+  JCT; unsupported elasticity, VRAM/timing/pair models and transition/fairness
+  settings fail explicitly. CLI defaults retain their previous policy set.
+- This is a declared constrained adapter, not complete native Kubernetes FGD
+  parity or a performance result. Next: independent native state/distribution
+  coverage and an explicit shared evaluation protocol; Sia/Synergy remain separate.
+
+See [FGD adapter](fgd-adapter.md).

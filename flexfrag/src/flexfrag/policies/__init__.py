@@ -3,6 +3,7 @@
 from flexfrag.policies.base import SchedulingPolicy
 from flexfrag.policies.best_fit import BestFitPolicy
 from flexfrag.policies.bounded import BoundedCandidatePolicy
+from flexfrag.policies.fgd_fifo import FGDFIFOAdapterPolicy
 from flexfrag.policies.fifo import FIFOPolicy
 from flexfrag.policies.milp import SmallMilpPolicy
 from flexfrag.policies.noop import NoOpPolicy
@@ -12,6 +13,7 @@ __all__ = [
     "BestFitPolicy",
     "BoundedCandidatePolicy",
     "FIFOPolicy",
+    "FGDFIFOAdapterPolicy",
     "NoOpPolicy",
     "ReferencePolicy",
     "SchedulingPolicy",

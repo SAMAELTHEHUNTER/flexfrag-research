@@ -20,13 +20,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("scenarios", type=Path, nargs="+")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
-        "--policies", nargs="+",
-        choices=("reference", "bounded", "milp", "fifo", "best_fit", "noop"),
+        "--policies",
+        nargs="+",
+        choices=(
+            "reference",
+            "bounded",
+            "milp",
+            "fifo",
+            "best_fit",
+            "noop",
+            "fgd_fifo_adapter",
+        ),
         default=("reference", "bounded", "fifo", "best_fit", "noop"),
     )
     parser.add_argument(
         "--baseline",
-        choices=("reference", "bounded", "milp", "fifo", "best_fit", "noop"),
+        choices=(
+            "reference",
+            "bounded",
+            "milp",
+            "fifo",
+            "best_fit",
+            "noop",
+            "fgd_fifo_adapter",
+        ),
         default="fifo",
     )
     args = parser.parse_args(argv)
@@ -37,8 +54,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
-        json.dumps(suite.model_dump(mode="json"), indent=2, sort_keys=True)
-        + "\n",
+        json.dumps(suite.model_dump(mode="json"), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     print(args.output)

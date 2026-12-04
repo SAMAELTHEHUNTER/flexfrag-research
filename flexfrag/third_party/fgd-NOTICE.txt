@@ -1,0 +1,14 @@
+FGD score port attribution
+
+Upstream: hkust-adsl/kubernetes-scheduler-simulator
+Commit: aceb78941f089eb7f9380c03c472e4c2e78cdbc9 (ATC23 artifact)
+License: Apache License, Version 2.0 (see fgd-LICENSE.txt)
+
+The modified Python port in src/flexfrag/policies/fgd_score.py follows
+pkg/simulator/plugin/fgd_score.go, pkg/utils/frag.go and related resource helpers.
+The normalized contracts, explicit input restrictions, FIFO wrapper and resource
+validation are FlexFrag additions. This is not the complete upstream scheduler.
+
+Paper: Qizhen Weng et al., "Beware of Fragmentation: Scheduling GPU-Sharing
+Workloads with Fragmentation Gradient Descent", USENIX ATC 2023.
+Source: https://github.com/hkust-adsl/kubernetes-scheduler-simulator
