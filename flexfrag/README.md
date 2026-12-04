@@ -639,3 +639,7 @@ integrated throughput; see [fixed-work accounting](docs/fixed-work-accounting.md
 Pinned Sia/FGD/Synergy sources can be fetched and checked without running their
 code; see [upstream baseline source audit](docs/upstream-baseline-audit.md).
 A passed source audit does not establish native decision parity.
+
+A native Go overlay fixture checks eight hand-computed FGD score/device cases;
+see [native FGD fixture](docs/native-fgd-fixture.md). Full scheduler execution
+and FlexFrag adapter parity remain separate gates.

@@ -175,3 +175,16 @@ See [fixed-work accounting](fixed-work-accounting.md).
   parity and an explicit Sia fixed-work adaptation decision.
 
 See [upstream baseline audit](upstream-baseline-audit.md).
+
+## Native FGD score/device fixture
+
+- Added a Go overlay test calling the original ATC23 scoring helper directly,
+  with eight hand-computed cases and source immutability checks.
+- Added a pinned user-local Go installer, offline-vendor native runner, retained
+  logs/source hashes and robust parsing of chunked Go JSON output.
+- Native score/device evidence is distinct from full Kubernetes execution, a
+  FlexFrag adapter, and end-to-end comparative evaluation; those remain unverified.
+- Next: a constrained placement adapter checked against native observations,
+  followed by common-wrapper multi-job completion checks.
+
+See [native FGD fixture](native-fgd-fixture.md).
