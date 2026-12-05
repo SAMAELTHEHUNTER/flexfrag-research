@@ -671,3 +671,8 @@ The opt-in [Synergy TUNE adapter](docs/synergy-tune-adapter.md) now maps bounded
 resource choices to explicit configurations/rates in the shared fixed-work
 engine. Full/truncated queue fixtures check sample conservation and JCT; unsafe
 resident changes are deferred until an attested iteration boundary.
+
+A [native Sia fixed-batch fixture](docs/native-sia-fixed-batch.md) now checks the
+original goodput/speedup components in a separate pinned Python environment.
+It exposes effective-batch rounding and the need for statistical-efficiency
+information; native optimization and a Sia comparison adapter remain open.

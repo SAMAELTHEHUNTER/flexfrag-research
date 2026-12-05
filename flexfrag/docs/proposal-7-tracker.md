@@ -293,3 +293,20 @@ See [Synergy allocation grid](synergy-allocation-grid.md).
   inferred from these synthetic checks; comparison CLI defaults are unchanged.
 
 See [Synergy TUNE adapter](synergy-tune-adapter.md).
+
+## Native Sia batch/normalization boundary
+
+- Added thirteen fixed synthetic cases executing original GoodputFunction and
+  UncachedSpeedupFunction components in a separate pinned Python 3.10 environment.
+  No changes to the GPU environment, source methods or NumPy aliases are needed.
+- Independent oracles reconcile batch rounding, accumulation, synthetic throughput,
+  efficiency/goodput and normalization. Actual common batch-preserving contracts
+  accept seven cases and reject six, including requested 320 versus effective 336.
+- A same-throughput/different-statistics contrast demonstrates why raw throughput
+  cannot supply measured learning goodput. Model parameters remain explicitly
+  synthetic and measured goodput stays null.
+- This advances item 8's Sia semantics gate. The original MIP/scheduler, job/epoch
+  progress, fixed-work adaptation and shared baseline protocol remain unverified;
+  broader profiling/heterogeneous physical evaluation obligations are unchanged.
+
+See [native Sia fixed-batch fixture](native-sia-fixed-batch.md).

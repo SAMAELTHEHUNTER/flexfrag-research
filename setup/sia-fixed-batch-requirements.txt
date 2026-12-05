@@ -1,0 +1,6 @@
+# Dedicated Python 3.10 environment only; do not install into the GPU/core venv.
+# Original native goodput.py uses np.int, retained by this pinned NumPy.
+numpy==1.23.5
+scipy==1.10.1
+autograd==1.6.2
+future==1.0.0
