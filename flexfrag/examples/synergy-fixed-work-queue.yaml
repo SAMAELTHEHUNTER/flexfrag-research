@@ -1,0 +1,128 @@
+# Synthetic integration oracle; 1 native ledger unit maps to 1 MiB by explicit scale.
+# No physical performance or GB-to-MiB conversion claim.
+scenario_id: synergy-fixed-work-queue
+initial_state:
+  cluster:
+    cluster_id: synthetic-two-gpu-server
+    nodes:
+    - node_id: node-1
+      cpu_millicores: 8000
+      memory_mib: 400
+      gpus:
+      - device_id: gpu-0
+        gpu_type: synthetic
+        memory_mib: 6144
+      - device_id: gpu-1
+        gpu_type: synthetic
+        memory_mib: 6144
+  evaluation_mode: fixed_work
+submissions:
+- event_id: submit-a
+  timestamp_s: 0
+  sequence: 0
+  job:
+    job_id: a
+    application: synthetic-a
+    submission_time_s: 0
+    total_steps: 6
+    preserve_effective_batch: true
+    configurations:
+    - configuration_id: a-preferred
+      gpu_type: synthetic
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 6000
+      memory_mib_per_replica: 100
+      global_batch_size: 32
+      local_batch_size: 32
+      predicted_throughput_steps_per_second: 2
+      predicted_goodput_samples_per_second: null
+    - configuration_id: a-fair
+      gpu_type: synthetic
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 4000
+      memory_mib_per_replica: 200
+      global_batch_size: 32
+      local_batch_size: 32
+      predicted_throughput_steps_per_second: 1
+      predicted_goodput_samples_per_second: null
+- event_id: submit-b
+  timestamp_s: 0
+  sequence: 1
+  job:
+    job_id: b
+    application: synthetic-b
+    submission_time_s: 0
+    total_steps: 4
+    preserve_effective_batch: true
+    configurations:
+    - configuration_id: b-both
+      gpu_type: synthetic
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 4000
+      memory_mib_per_replica: 200
+      global_batch_size: 32
+      local_batch_size: 32
+      predicted_throughput_steps_per_second: 2
+      predicted_goodput_samples_per_second: null
+- event_id: submit-c
+  timestamp_s: 0
+  sequence: 2
+  job:
+    job_id: c
+    application: synthetic-c
+    submission_time_s: 0
+    total_steps: 3
+    preserve_effective_batch: true
+    configurations:
+    - configuration_id: c-preferred
+      gpu_type: synthetic
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 2000
+      memory_mib_per_replica: 100
+      global_batch_size: 16
+      local_batch_size: 16
+      predicted_throughput_steps_per_second: 1.5
+      predicted_goodput_samples_per_second: null
+    - configuration_id: c-fair
+      gpu_type: synthetic
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 4000
+      memory_mib_per_replica: 200
+      global_batch_size: 16
+      local_batch_size: 16
+      predicted_throughput_steps_per_second: 0.75
+      predicted_goodput_samples_per_second: null
+demands:
+- demand_id: independent-synthetic-history
+  weight: 1
+  configurations:
+  - configuration_id: history
+    gpu_type: synthetic
+    replicas: 1
+    gpu_milli_per_replica: 1000
+    cpu_millicores_per_replica: 4000
+    memory_mib_per_replica: 200
+    global_batch_size: 32
+    local_batch_size: 32
+    predicted_throughput_steps_per_second: 1
+    predicted_goodput_samples_per_second: null
+horizon_s: 12
+objective_parameters:
+  horizon_s: 10.0
+  fragmentation_reference_gpu_milli: 250.0
+  transition_reference_s: 10.0
+  fragmentation_weight: 0.5
+  transition_weight: 0.25
+  evaluation_mode: fixed_work
+  fixed_work_reference_samples_per_second: 32
+synergy_adapter_settings:
+  native_memory_unit_mib: 1
+  preferred_configuration_ids:
+    a: a-preferred
+    b: b-both
+    c: c-preferred

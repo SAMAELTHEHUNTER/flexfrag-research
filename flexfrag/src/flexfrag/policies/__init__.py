@@ -8,6 +8,10 @@ from flexfrag.policies.fifo import FIFOPolicy
 from flexfrag.policies.milp import SmallMilpPolicy
 from flexfrag.policies.noop import NoOpPolicy
 from flexfrag.policies.reference import ReferencePolicy
+from flexfrag.policies.synergy_tune import (
+    SynergyAdapterSettings,
+    SynergyTuneAdapterPolicy,
+)
 
 __all__ = [
     "BestFitPolicy",
@@ -18,4 +22,6 @@ __all__ = [
     "ReferencePolicy",
     "SchedulingPolicy",
     "SmallMilpPolicy",
+    "SynergyAdapterSettings",
+    "SynergyTuneAdapterPolicy",
 ]

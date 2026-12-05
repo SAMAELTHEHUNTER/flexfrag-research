@@ -36,6 +36,11 @@ from flexfrag.policies import (
     SmallMilpPolicy,
 )
 from flexfrag.policies.objective import ObjectiveParameters
+from flexfrag.policies.synergy_tune import (
+    SynergyAdapterSettings,
+    SynergyTuneAdapterPolicy,
+    validate_synergy_catalog,
+)
 from flexfrag.simulator import JobSubmissionEvent, SimulationState
 
 
@@ -44,6 +49,7 @@ class ExperimentScenario(ContractModel):
 
     scenario_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
     initial_state: SimulationState
+    synergy_adapter_settings: SynergyAdapterSettings | None = None
     submissions: tuple[JobSubmissionEvent, ...] = ()
     profiles: tuple[ConfigurationObservation, ...] = ()
     fixed_work_profiles: tuple[FixedWorkObservation, ...] = ()
@@ -91,6 +97,14 @@ class ExperimentScenario(ContractModel):
     @model_validator(mode="after")
     def validate_timeline(self) -> ExperimentScenario:
         mode = self.initial_state.evaluation_mode
+        if self.synergy_adapter_settings is not None:
+            if mode != "fixed_work":
+                raise ValueError("Synergy settings require fixed_work mode")
+            validate_synergy_catalog(
+                self.synergy_adapter_settings,
+                self.initial_state.cluster,
+                (*self.initial_state.jobs, *(event.job for event in self.submissions)),
+            )
         if mode != self.objective_parameters.evaluation_mode:
             raise ValueError("scenario state and objective evaluation modes must match")
         for event in self.submissions:
@@ -266,7 +280,14 @@ class ExperimentScenario(ContractModel):
 def run_scenario(
     scenario: ExperimentScenario,
     policy_name: Literal[
-        "reference", "bounded", "milp", "fifo", "best_fit", "noop", "fgd_fifo_adapter"
+        "reference",
+        "bounded",
+        "milp",
+        "fifo",
+        "best_fit",
+        "noop",
+        "fgd_fifo_adapter",
+        "synergy_tune_adapter",
     ],
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
@@ -330,6 +351,19 @@ def run_scenario(
                 "FGD adapter rejects transition costs and fairness/history windows"
             )
         policy = FGDFIFOAdapterPolicy(demands)
+    elif policy_name == "synergy_tune_adapter":
+        if scenario.synergy_adapter_settings is None:
+            raise ValueError("Synergy adapter needs explicit scenario settings")
+        if (
+            scenario.restart_cost_s
+            or scenario.migration_cost_s
+            or scenario.max_pending_wait_s is not None
+            or scenario.recent_demand_window_s is not None
+        ):
+            raise ValueError(
+                "Synergy adapter rejects transition/fairness/history settings"
+            )
+        policy = SynergyTuneAdapterPolicy(scenario.synergy_adapter_settings)
     elif policy_name == "fifo":
         policy = FIFOPolicy(
             restart_cost_s=scenario.restart_cost_s,

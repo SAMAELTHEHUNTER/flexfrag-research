@@ -666,3 +666,8 @@ A [bounded Synergy allocation port and native grid](docs/synergy-allocation-grid
 now computes direct, own-fair and peer-fair resource choices from state and
 checks them against retained oracles plus a frozen 476-case native matrix.
 Common-runner policy integration and full scheduler parity remain separate gates.
+
+The opt-in [Synergy TUNE adapter](docs/synergy-tune-adapter.md) now maps bounded
+resource choices to explicit configurations/rates in the shared fixed-work
+engine. Full/truncated queue fixtures check sample conservation and JCT; unsafe
+resident changes are deferred until an attested iteration boundary.

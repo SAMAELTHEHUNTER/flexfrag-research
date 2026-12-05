@@ -274,3 +274,22 @@ See [Synergy progress contract](synergy-progress-contract.md).
   physical validation, learning goodput and paper-comparison readiness stay open.
 
 See [Synergy allocation grid](synergy-allocation-grid.md).
+
+## Constrained Synergy common-runner integration
+
+- Added opt-in `synergy_tune_adapter` and explicit settings for native-memory
+  scaling and per-job preferred configuration IDs. Selected preferred/fair
+  resource vectors must map uniquely to supplied same-batch configurations/rates.
+- Reuses the unchanged native-checked bounded allocation component; discards its
+  speculative progress. The shared engine alone advances work and completion.
+  Resident device IDs are kept; unsafe changes defer the entire plan, with no
+  fabricated safe point or work rollback.
+- Full/truncated synthetic queues conserve 368 target samples and reconcile JCT,
+  remaining work and null learning goodput. Direct safe-event reconfiguration and
+  independently supplied fair-rate/fractional-progress cases are checked.
+- This advances item 8's constrained integration gate. Native lease/full-scheduler
+  parity, heterogeneous/physical performance, nonzero transition costs, a shared
+  published-baseline protocol and Sia mapping remain open. No scheduler gain is
+  inferred from these synthetic checks; comparison CLI defaults are unchanged.
+
+See [Synergy TUNE adapter](synergy-tune-adapter.md).

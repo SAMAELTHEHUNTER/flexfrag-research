@@ -17,3 +17,8 @@ also follows the explicit demand, own-fair and single-peer reallocation semantic
 of simulator/resources/cluster.py. It supports a fixed two-whole-GPU server,
 one GPU per job and speculative planning only. It does not reproduce general
 multi-server placement, multi-peer sorting or native scheduler lifecycle.
+
+The shared-runner wrapper in policies/synergy_tune.py maps the bounded component's
+resource outputs into explicit FlexFrag configurations/rates. Its memory scale,
+FIFO tie rule, event triggers, safe-point deferral and continuous fixed-work
+progress are declared FlexFrag adaptations, not full native scheduler parity.
