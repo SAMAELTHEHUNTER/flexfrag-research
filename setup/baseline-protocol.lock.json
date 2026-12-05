@@ -1,0 +1,42 @@
+{
+  "protocol_id": "baseline-integration-protocol-v1",
+  "evidence_class": "synthetic_integration_only",
+  "progress": "shared_continuous_fixed_work",
+  "transition_delays": "zero",
+  "aggregation": "none",
+  "baseline": "fifo",
+  "source_sha256": "6dc8556bbe352f19926b17844280e9cf9878eeb66c378276845169733d0f91a4",
+  "upstream_lock_sha256": "cc7bf3e952e3530a0fdd75333d62677bde5787b0527a3cf180edd4904094271e",
+  "cases": [
+    {
+      "adapter": "fgd_fifo_adapter",
+      "scenario": "examples/fixed-work-queue.yaml",
+      "sha256": "587cf2e3127c498a7114d6f6416cbfa6afa66ebb3f31be0d952a99f8f9b745ab"
+    },
+    {
+      "adapter": "fgd_fifo_adapter",
+      "scenario": "examples/fixed-work-queue-truncated.yaml",
+      "sha256": "76fb748ba291719e05fa29ebe9fd90b2813dd18a09cab1fc8aff9eaf60cb8bbf"
+    },
+    {
+      "adapter": "synergy_tune_adapter",
+      "scenario": "examples/synergy-fixed-work-queue.yaml",
+      "sha256": "6e51ef0cba9c9ec95724bb003e74484154ce539f131f27dc15b845145ad79a8c"
+    },
+    {
+      "adapter": "synergy_tune_adapter",
+      "scenario": "examples/synergy-fixed-work-queue-truncated.yaml",
+      "sha256": "d8b5e542596365b16de33bff3f40d90f539037cc19b85a9666d71ec31ecfd745"
+    },
+    {
+      "adapter": "sia_rigid_adapter",
+      "scenario": "examples/sia-rigid-fixed-work-queue.yaml",
+      "sha256": "1f9f6426a45904d0f641fa628bd3910e1a8a56bbe64a75de3bb963ff2ac7c636"
+    },
+    {
+      "adapter": "sia_rigid_adapter",
+      "scenario": "examples/sia-rigid-fixed-work-queue-truncated.yaml",
+      "sha256": "2bf2f23358a044b260219cae5e40949e7eed87b9cb15cd0ba111c70482112570"
+    }
+  ]
+}

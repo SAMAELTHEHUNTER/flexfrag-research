@@ -348,3 +348,18 @@ See [native Sia rigid MIP](native-sia-rigid-mip.md).
   comparative results, alongside broader profiling/heterogeneous physical checks.
 
 See [Sia rigid adapter](sia-rigid-adapter.md).
+
+## Frozen baseline integration comparison protocol
+
+Item 8 now has a source/input-locked execution matrix for six existing synthetic
+queues: each bounded upstream adapter and six shared controls receive identical
+inputs within its declared domain. A runner retains 42 required policy runs,
+12 expected cross-domain contract rejections, separate comparisons, source and
+output hashes, shared fixed-work conservation and null learning goodput. A
+required-policy error is fatal; mismatched completion cohorts retain null paired
+JCT. The current adapter domains have no full common intersection and are never
+pooled into one overall ranking. This is integration verification, not independent
+trace validation, full native scheduler parity, physical scheduling improvement
+or completion of item 8. Next gates are independently designed workload/holdout
+protocols and broader evidence-backed rate/adapter coverage before paper claims.
+See [baseline comparison protocol](baseline-comparison-protocol.md).

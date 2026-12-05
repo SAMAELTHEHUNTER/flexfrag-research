@@ -686,3 +686,9 @@ The opt-in [bounded Sia rigid adapter](docs/sia-rigid-adapter.md) now connects
 native-checked GPU-type decisions to explicit fixed-batch configurations/rates.
 Shared full/truncated queues and attested migration tests check work/JCT; adaptive
 jobs, general native parity and physical benchmark readiness remain open.
+
+The [frozen baseline integration protocol](docs/baseline-comparison-protocol.md)
+runs six unchanged synthetic queues in three explicit adapter domains. It records
+42 required policy executions, expected exclusions and input/source hashes,
+without pooling domains into an overall scheduler ranking. Physical research
+benchmark readiness remains a separate gate.
