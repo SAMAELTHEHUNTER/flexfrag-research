@@ -310,3 +310,22 @@ See [Synergy TUNE adapter](synergy-tune-adapter.md).
   broader profiling/heterogeneous physical evaluation obligations are unchanged.
 
 See [native Sia fixed-batch fixture](native-sia-fixed-batch.md).
+
+## Original Sia rigid optimizer and placement
+
+- Added `sia-rigid-native-mip-v1`: eight frozen snapshots using original public
+  SiaPolicy.optimize, original JobInfo/NodeInfo and CVXPY/CBC, with a separate
+  fully pinned Python 3.10 environment. Runtime logging/thread/gap overrides are
+  explicit; native source methods and solver calls are not replaced.
+- Exhaustive enumeration checks all type/unallocated choices, objective values,
+  optimum-set membership including ties, per-node GPU capacities, checkpoint
+  locks and native previous-allocation updates. Five native module files are
+  reconciled with the commit, alongside before/after locked-source audits.
+- This advances item 8's native decision gate for rigid snapshots. Whole traces,
+  adaptive GPU-count choices, CPU/memory constraints, measured learning goodput,
+  common adapter parity and paper-comparison readiness remain unverified.
+- Next: an explicit bounded GPU-type decision adaptation and shared-engine
+  integration, while preserving the separately required baseline protocol and
+  heterogeneous/profile/physical validation work.
+
+See [native Sia rigid MIP](native-sia-rigid-mip.md).

@@ -676,3 +676,8 @@ A [native Sia fixed-batch fixture](docs/native-sia-fixed-batch.md) now checks th
 original goodput/speedup components in a separate pinned Python environment.
 It exposes effective-batch rounding and the need for statistical-efficiency
 information; native optimization and a Sia comparison adapter remain open.
+
+A [native Sia rigid MIP fixture](docs/native-sia-rigid-mip.md) now executes the
+original optimizer, CBC backend and placement conversion on eight small synthetic
+snapshots. Exhaustive objective/capacity checks handle optimal ties explicitly;
+full traces, adaptive jobs and a common Sia adapter remain separate gates.
