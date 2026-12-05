@@ -237,3 +237,22 @@ See [frozen native FGD grid](fgd-native-grid.md).
   separate open gates. Broader profiling and physical thesis goals are unchanged.
 
 See [native Synergy fixture](native-synergy-fixture.md).
+
+## Synergy progress mapping before common-runner integration
+
+- Added a bounded immutable progress port, reconciled against all eight retained
+  native cases (eleven state / thirteen job snapshots), conditional on explicitly
+  declared TUNE branches. Retained fixture/runner/lock, inputs, logs and recorded
+  source audits are checked before comparing progress.
+- Tests execute the actual shared engine to expose fractional-progress and
+  completion-time differences. Native attained round time is not JCT; peer
+  speculative rollback must happen during planning, before real progress.
+- Declared `synergy-fixed-work-adaptation-v1`: future common comparisons use the
+  same continuous engine for every policy, preserved batches and explicit rates;
+  synthetic speedup cannot fill missing profiles, and memory conversion is explicit.
+- No new compare policy, allocation algorithm, TUNE branch selector or engine
+  behavior is added. Allocation/full-scheduler parity, measured goodput and
+  paper-comparison readiness remain open. Next: bounded native-checked resource
+  decisions, then common-runner conservation/JCT validation.
+
+See [Synergy progress contract](synergy-progress-contract.md).

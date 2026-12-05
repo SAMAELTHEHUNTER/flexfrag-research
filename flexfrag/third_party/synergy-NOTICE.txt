@@ -1,0 +1,13 @@
+Synergy component semantics attribution
+
+Upstream: microsoft / msr-fiddle Synergy artifact
+Repository: https://github.com/msr-fiddle/synergy
+Commit: 1bb2bed6edc9c5f953d0b7f0a40e4fdad053489c
+License: MIT (see synergy-LICENSE.txt)
+
+The independent bounded equations in policies/synergy_progress.py follow
+simulator/jobs/job.py's finite-round allocation, rollback and remaining-duration
+semantics as inspected and exercised by the native fixture. The immutable
+checkpoint guards, evidence reconciliation and explicit continuous-progress
+adaptation contract are FlexFrag additions. This is not the complete upstream
+scheduler, resource allocator, optimizer, profile model or deployment runtime.

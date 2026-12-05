@@ -656,3 +656,8 @@ A [native Synergy allocation/progress fixture](docs/native-synergy-fixture.md)
 executes original Cluster/Job methods under declared compatibility controls,
 including fair-share fallback, peer reallocation and integer round accounting.
 It is separate from full scheduler execution and a future FlexFrag adapter.
+
+Retained Synergy observations can now be reconciled with an independent bounded
+[round-progress port and adaptation contract](docs/synergy-progress-contract.md).
+Its checks distinguish native integer-round accounting from shared continuous
+fixed-work completion; resource-allocation adapter parity remains open.
