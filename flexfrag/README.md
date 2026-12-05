@@ -661,3 +661,8 @@ Retained Synergy observations can now be reconciled with an independent bounded
 [round-progress port and adaptation contract](docs/synergy-progress-contract.md).
 Its checks distinguish native integer-round accounting from shared continuous
 fixed-work completion; resource-allocation adapter parity remains open.
+
+A [bounded Synergy allocation port and native grid](docs/synergy-allocation-grid.md)
+now computes direct, own-fair and peer-fair resource choices from state and
+checks them against retained oracles plus a frozen 476-case native matrix.
+Common-runner policy integration and full scheduler parity remain separate gates.

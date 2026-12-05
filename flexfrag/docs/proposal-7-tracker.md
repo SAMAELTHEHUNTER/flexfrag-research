@@ -256,3 +256,21 @@ See [native Synergy fixture](native-synergy-fixture.md).
   decisions, then common-runner conservation/JCT validation.
 
 See [Synergy progress contract](synergy-progress-contract.md).
+
+## State-driven bounded Synergy resource decisions
+
+- Added a one-server/two-whole-GPU allocation component with one GPU per job.
+  Direct fit, own proportional fallback and single-peer proportional adjustment
+  are computed from free resources; no case-name branch selection is used.
+- Reconciled the previous eight hand-computed native cases and added protocol
+  `synergy-single-server-allocation-grid-v1`: 476 fixed native cases, 876 state
+  snapshots and 1676 job snapshots, with source/runtime/evidence reconciliation.
+- Unsupported lifecycle, incremental/multi-GPU/multi-server and native final-exit
+  paths fail explicitly. Counts of ported branch choices are diagnostics, not
+  instrumented native control-flow parity. Synthetic speedup is not a profile.
+- This advances baseline component implementation in item 8. No compare policy
+  or progress-engine behavior changes. Next: explicit common configuration/rate
+  mapping and common-runner conservation/JCT tests; full native scheduler,
+  physical validation, learning goodput and paper-comparison readiness stay open.
+
+See [Synergy allocation grid](synergy-allocation-grid.md).

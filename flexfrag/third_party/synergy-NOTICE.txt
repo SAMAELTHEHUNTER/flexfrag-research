@@ -11,3 +11,9 @@ semantics as inspected and exercised by the native fixture. The immutable
 checkpoint guards, evidence reconciliation and explicit continuous-progress
 adaptation contract are FlexFrag additions. This is not the complete upstream
 scheduler, resource allocator, optimizer, profile model or deployment runtime.
+
+The bounded single-server resource component in policies/synergy_allocation.py
+also follows the explicit demand, own-fair and single-peer reallocation semantics
+of simulator/resources/cluster.py. It supports a fixed two-whole-GPU server,
+one GPU per job and speculative planning only. It does not reproduce general
+multi-server placement, multi-peer sorting or native scheduler lifecycle.
