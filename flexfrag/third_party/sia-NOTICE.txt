@@ -1,0 +1,13 @@
+Sia rigid objective attribution
+
+Source: https://github.com/siasosp23/artifacts
+Commit: aaf7a0de7b6cb5eab06ea020467ede5d2fd18e70
+Inspected behavior: sia-simulator/sia.py rigid normalization, damping, powered
+objective, no-allocation penalty, capacity constraints and checkpoint locks.
+
+policies/sia_rigid_core.py is an independent bounded binary formulation of those
+inspected equations. The common configuration mapping, proportional resource
+domain, safe-point locks, deterministic placement and fixed-work progress in
+policies/sia_rigid.py are explicitly declared FlexFrag adaptations. This package
+does not redistribute the upstream simulator source or claim full native parity.
+Original native source is fetched and checked separately under the source lock.

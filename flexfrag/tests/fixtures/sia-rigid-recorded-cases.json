@@ -1,0 +1,188 @@
+{
+  "protocol": "sia-rigid-native-mip-v1",
+  "upstream_commit": "aaf7a0de7b6cb5eab06ea020467ede5d2fd18e70",
+  "capture_scope": "original SiaPolicy.optimize/CBC rigid snapshot outputs",
+  "cases": [
+    {
+      "case_id": "type-preference",
+      "objective": 0.5,
+      "placements": {
+        "job-a": [
+          "fast",
+          [
+            0
+          ]
+        ]
+      },
+      "previous_after": {
+        "job-a": 1
+      }
+    },
+    {
+      "case_id": "opportunity-cost",
+      "objective": 0.75,
+      "placements": {
+        "job-a": [
+          "fast",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "job-b": [
+          "slow",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "previous_after": {
+        "job-a": 1,
+        "job-b": 0
+      }
+    },
+    {
+      "case_id": "contention-optimum-ties",
+      "objective": 1.85,
+      "placements": {
+        "job-a": [
+          "fast",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "job-b": [
+          null,
+          []
+        ],
+        "job-c": [
+          "slow",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "previous_after": {
+        "job-a": 1,
+        "job-b": null,
+        "job-c": 0
+      }
+    },
+    {
+      "case_id": "without-previous-mapping",
+      "objective": 0.91,
+      "placements": {
+        "job-a": [
+          "fast",
+          [
+            0
+          ]
+        ]
+      },
+      "previous_after": {
+        "job-a": 1
+      }
+    },
+    {
+      "case_id": "previous-mapping-damping",
+      "objective": 1.0,
+      "placements": {
+        "job-a": [
+          "slow",
+          [
+            0
+          ]
+        ]
+      },
+      "previous_after": {
+        "job-a": 0
+      }
+    },
+    {
+      "case_id": "checkpoint-restore-lock",
+      "objective": 1.0,
+      "placements": {
+        "job-a": [
+          "slow",
+          [
+            0
+          ]
+        ]
+      },
+      "previous_after": {
+        "job-a": 0
+      }
+    },
+    {
+      "case_id": "two-node-capacity",
+      "objective": 0.6399999999999999,
+      "placements": {
+        "job-a": [
+          "slow",
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ]
+        ],
+        "job-b": [
+          "fast",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "previous_after": {
+        "job-a": 0,
+        "job-b": 1
+      }
+    },
+    {
+      "case_id": "positive-fairness-exponent",
+      "objective": 20.0,
+      "placements": {
+        "job-a": [
+          "fast",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "job-b": [
+          "slow",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "previous_after": {
+        "job-a": 1,
+        "job-b": 0
+      }
+    }
+  ]
+}

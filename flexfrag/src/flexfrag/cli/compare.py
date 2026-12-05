@@ -31,6 +31,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "noop",
             "fgd_fifo_adapter",
             "synergy_tune_adapter",
+            "sia_rigid_adapter",
         ),
         default=("reference", "bounded", "fifo", "best_fit", "noop"),
     )
@@ -45,6 +46,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "noop",
             "fgd_fifo_adapter",
             "synergy_tune_adapter",
+            "sia_rigid_adapter",
         ),
         default="fifo",
     )

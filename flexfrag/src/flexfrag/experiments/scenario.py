@@ -36,6 +36,11 @@ from flexfrag.policies import (
     SmallMilpPolicy,
 )
 from flexfrag.policies.objective import ObjectiveParameters
+from flexfrag.policies.sia_rigid import (
+    SiaRigidAdapterPolicy,
+    SiaRigidAdapterSettings,
+    validate_sia_rigid_catalog,
+)
 from flexfrag.policies.synergy_tune import (
     SynergyAdapterSettings,
     SynergyTuneAdapterPolicy,
@@ -50,6 +55,7 @@ class ExperimentScenario(ContractModel):
     scenario_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
     initial_state: SimulationState
     synergy_adapter_settings: SynergyAdapterSettings | None = None
+    sia_rigid_adapter_settings: SiaRigidAdapterSettings | None = None
     submissions: tuple[JobSubmissionEvent, ...] = ()
     profiles: tuple[ConfigurationObservation, ...] = ()
     fixed_work_profiles: tuple[FixedWorkObservation, ...] = ()
@@ -97,6 +103,14 @@ class ExperimentScenario(ContractModel):
     @model_validator(mode="after")
     def validate_timeline(self) -> ExperimentScenario:
         mode = self.initial_state.evaluation_mode
+        if self.sia_rigid_adapter_settings is not None:
+            if mode != "fixed_work":
+                raise ValueError("Sia rigid settings require fixed_work")
+            validate_sia_rigid_catalog(
+                self.sia_rigid_adapter_settings,
+                self.initial_state.cluster,
+                (*self.initial_state.jobs, *(e.job for e in self.submissions)),
+            )
         if self.synergy_adapter_settings is not None:
             if mode != "fixed_work":
                 raise ValueError("Synergy settings require fixed_work mode")
@@ -288,6 +302,7 @@ def run_scenario(
         "noop",
         "fgd_fifo_adapter",
         "synergy_tune_adapter",
+        "sia_rigid_adapter",
     ],
 ) -> ExperimentResult:
     """Run one policy against the scenario's common workload."""
@@ -364,6 +379,19 @@ def run_scenario(
                 "Synergy adapter rejects transition/fairness/history settings"
             )
         policy = SynergyTuneAdapterPolicy(scenario.synergy_adapter_settings)
+    elif policy_name == "sia_rigid_adapter":
+        if scenario.sia_rigid_adapter_settings is None:
+            raise ValueError("Sia rigid adapter needs explicit scenario settings")
+        if (
+            scenario.restart_cost_s
+            or scenario.migration_cost_s
+            or scenario.max_pending_wait_s is not None
+            or scenario.recent_demand_window_s is not None
+        ):
+            raise ValueError(
+                "Sia rigid adapter rejects transition/fairness/history settings"
+            )
+        policy = SiaRigidAdapterPolicy(scenario.sia_rigid_adapter_settings)
     elif policy_name == "fifo":
         policy = FIFOPolicy(
             restart_cost_s=scenario.restart_cost_s,

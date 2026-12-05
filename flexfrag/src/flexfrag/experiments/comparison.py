@@ -18,6 +18,7 @@ PolicyName = Literal[
     "noop",
     "fgd_fifo_adapter",
     "synergy_tune_adapter",
+    "sia_rigid_adapter",
 ]
 
 

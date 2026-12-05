@@ -681,3 +681,8 @@ A [native Sia rigid MIP fixture](docs/native-sia-rigid-mip.md) now executes the
 original optimizer, CBC backend and placement conversion on eight small synthetic
 snapshots. Exhaustive objective/capacity checks handle optimal ties explicitly;
 full traces, adaptive jobs and a common Sia adapter remain separate gates.
+
+The opt-in [bounded Sia rigid adapter](docs/sia-rigid-adapter.md) now connects
+native-checked GPU-type decisions to explicit fixed-batch configurations/rates.
+Shared full/truncated queues and attested migration tests check work/JCT; adaptive
+jobs, general native parity and physical benchmark readiness remain open.

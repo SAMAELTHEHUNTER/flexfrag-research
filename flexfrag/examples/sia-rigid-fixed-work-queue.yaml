@@ -1,0 +1,165 @@
+# Synthetic integration oracle, not measured GPU performance.
+scenario_id: sia-rigid-fixed-work-queue
+initial_state:
+  cluster:
+    cluster_id: synthetic-two-type-cluster
+    nodes:
+    - node_id: slow-node
+      cpu_millicores: 4000
+      memory_mib: 400
+      gpus:
+      - device_id: slow-gpu-0
+        gpu_type: slow
+        memory_mib: 6144
+      - device_id: slow-gpu-1
+        gpu_type: slow
+        memory_mib: 6144
+      - device_id: slow-gpu-2
+        gpu_type: slow
+        memory_mib: 6144
+      - device_id: slow-gpu-3
+        gpu_type: slow
+        memory_mib: 6144
+    - node_id: fast-node
+      cpu_millicores: 4000
+      memory_mib: 400
+      gpus:
+      - device_id: fast-gpu-0
+        gpu_type: fast
+        memory_mib: 6144
+      - device_id: fast-gpu-1
+        gpu_type: fast
+        memory_mib: 6144
+      - device_id: fast-gpu-2
+        gpu_type: fast
+        memory_mib: 6144
+      - device_id: fast-gpu-3
+        gpu_type: fast
+        memory_mib: 6144
+  evaluation_mode: fixed_work
+submissions:
+- event_id: submit-a
+  timestamp_s: 0
+  sequence: 0
+  job:
+    job_id: a
+    application: synthetic-a
+    submission_time_s: 0
+    total_steps: 6
+    min_replicas: 4
+    max_replicas: 4
+    preserve_effective_batch: true
+    configurations:
+    - configuration_id: a-slow
+      gpu_type: slow
+      replicas: 4
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 100
+      global_batch_size: 32
+      local_batch_size: 8
+      predicted_throughput_steps_per_second: 1
+      predicted_goodput_samples_per_second: null
+    - configuration_id: a-fast
+      gpu_type: fast
+      replicas: 4
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 100
+      global_batch_size: 32
+      local_batch_size: 8
+      predicted_throughput_steps_per_second: 4
+      predicted_goodput_samples_per_second: null
+- event_id: submit-b
+  timestamp_s: 0
+  sequence: 1
+  job:
+    job_id: b
+    application: synthetic-b
+    submission_time_s: 0
+    total_steps: 4
+    min_replicas: 4
+    max_replicas: 4
+    preserve_effective_batch: true
+    configurations:
+    - configuration_id: b-slow
+      gpu_type: slow
+      replicas: 4
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 100
+      global_batch_size: 32
+      local_batch_size: 8
+      predicted_throughput_steps_per_second: 1
+      predicted_goodput_samples_per_second: null
+    - configuration_id: b-fast
+      gpu_type: fast
+      replicas: 4
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 100
+      global_batch_size: 32
+      local_batch_size: 8
+      predicted_throughput_steps_per_second: 2
+      predicted_goodput_samples_per_second: null
+- event_id: submit-c
+  timestamp_s: 0
+  sequence: 2
+  job:
+    job_id: c
+    application: synthetic-c
+    submission_time_s: 0
+    total_steps: 3
+    min_replicas: 1
+    max_replicas: 1
+    preserve_effective_batch: true
+    configurations:
+    - configuration_id: c-slow
+      gpu_type: slow
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 100
+      global_batch_size: 16
+      local_batch_size: 16
+      predicted_throughput_steps_per_second: 1
+      predicted_goodput_samples_per_second: null
+    - configuration_id: c-fast
+      gpu_type: fast
+      replicas: 1
+      gpu_milli_per_replica: 1000
+      cpu_millicores_per_replica: 1000
+      memory_mib_per_replica: 100
+      global_batch_size: 16
+      local_batch_size: 16
+      predicted_throughput_steps_per_second: 1
+      predicted_goodput_samples_per_second: null
+demands:
+- demand_id: independent-synthetic-history
+  weight: 1
+  configurations:
+  - configuration_id: history
+    gpu_type: slow
+    replicas: 1
+    gpu_milli_per_replica: 1000
+    cpu_millicores_per_replica: 1000
+    memory_mib_per_replica: 100
+    global_batch_size: 16
+    local_batch_size: 16
+    predicted_throughput_steps_per_second: 1
+    predicted_goodput_samples_per_second: null
+horizon_s: 8
+objective_parameters:
+  horizon_s: 10.0
+  fragmentation_reference_gpu_milli: 250.0
+  transition_reference_s: 10.0
+  fragmentation_weight: 0.5
+  transition_weight: 0.25
+  evaluation_mode: fixed_work
+  fixed_work_reference_samples_per_second: 32
+sia_rigid_adapter_settings:
+  gpu_type_order:
+  - slow
+  - fast
+  cpu_millicores_per_gpu: 1000
+  memory_mib_per_gpu: 100

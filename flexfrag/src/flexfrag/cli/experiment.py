@@ -38,6 +38,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "noop",
             "fgd_fifo_adapter",
             "synergy_tune_adapter",
+            "sia_rigid_adapter",
             "both",
             "all",
         ),
@@ -58,6 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "noop",
             "fgd_fifo_adapter",
             "synergy_tune_adapter",
+            "sia_rigid_adapter",
         ],
     ) -> None:
         result = run_scenario(scenario, policy_name)
@@ -80,6 +82,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         write_result("fgd_fifo_adapter")
     if args.policy == "synergy_tune_adapter":
         write_result("synergy_tune_adapter")
+    if args.policy == "sia_rigid_adapter":
+        write_result("sia_rigid_adapter")
     if args.policy == "milp":
         write_result("milp")
     if args.policy in ("fifo", "all"):

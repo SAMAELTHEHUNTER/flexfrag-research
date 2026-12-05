@@ -329,3 +329,22 @@ See [native Sia fixed-batch fixture](native-sia-fixed-batch.md).
   heterogeneous/profile/physical validation work.
 
 See [native Sia rigid MIP](native-sia-rigid-mip.md).
+
+## Bounded Sia rigid common-runner integration
+
+- Added an independent bounded binary rigid decision component and retained-native
+  reconciliation across all eight original snapshots, accepting the full optimum
+  set when ties occur. Native fixture/oracle/runner sources remain unchanged.
+- Added opt-in `sia_rigid_adapter` with two explicitly ordered GPU types, fixed
+  per-GPU CPU/memory, one positive supplied configuration/rate per type, preserved
+  effective batches, and at most three eligible jobs. Safe-point locks protect
+  running jobs; the shared engine alone advances work and transition counters.
+- Full/truncated queues conserve 368 target samples (264 observed/104 remaining
+  when truncated); checkpointed migration preserves completed work, and two-node
+  gang placement is checked. Different completion cohorts retain null paired JCT.
+- This advances item 8's constrained integration, not full Sia/adaptive-job parity
+  or performance evaluation. The adapter domains still differ; next gate is a
+  frozen common baseline/workload protocol and support matrix before combining
+  comparative results, alongside broader profiling/heterogeneous physical checks.
+
+See [Sia rigid adapter](sia-rigid-adapter.md).
