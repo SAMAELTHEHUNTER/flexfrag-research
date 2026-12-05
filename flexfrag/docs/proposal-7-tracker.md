@@ -203,3 +203,17 @@ See [native FGD fixture](native-fgd-fixture.md).
   coverage and an explicit shared evaluation protocol; Sia/Synergy remain separate.
 
 See [FGD adapter](fgd-adapter.md).
+
+## Frozen broader native FGD component coverage
+
+- Added protocol `fgd-component-grid-v1`: 2000 inputs fixed and byte-pinned before
+  evaluation, across GPU vectors, CPU boundaries, GPU types, request shapes and
+  four historical distributions. No score port or wrapper behavior was changed.
+- Native/ported results match on all 2000 cases: 536 eligible helper calls and
+  1464 ineligible helper-precondition cases; initial/final fragmentation, integer
+  scores and GPU IDs are reconciled with retained logs and source hashes.
+- This closes the planned broader component regression step, not full Kubernetes
+  parity or a performance claim. Next: pinned Synergy allocation/progress native
+  fixtures and the separately declared common baseline/workload protocol.
+
+See [frozen native FGD grid](fgd-native-grid.md).

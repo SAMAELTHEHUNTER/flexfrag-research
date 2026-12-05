@@ -114,3 +114,7 @@ rules across all compared policies. Then evaluate independently selected traces,
 with unfinished work and completed-cohort JCT reported together. The original CPU
 quota holdout, uncertain physical clocks and fixed-memory calibration limits
 remain unchanged. Synergy and Sia adapters still require their own native checks.
+
+The separate [frozen native grid](fgd-native-grid.md) now adds 2000 deterministic
+component cases, including 536 eligible helper calls. This extends the eight-case
+coverage described above while retaining the same adaptation and research limits.

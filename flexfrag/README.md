@@ -647,3 +647,7 @@ and FlexFrag adapter parity remain separate gates.
 An opt-in `fgd_fifo_adapter` now joins the fixed-work runner with explicit rigid,
 same-node constraints; see [FGD placement adapter](docs/fgd-adapter.md). Its eight
 component cases can be checked against retained native evidence.
+
+A frozen [2000-case native FGD grid](docs/fgd-native-grid.md) extends component
+coverage across CPU/GPU boundaries, types and historical distributions without
+changing the score port or claiming full scheduler parity.
