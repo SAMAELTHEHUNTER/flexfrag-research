@@ -651,3 +651,8 @@ component cases can be checked against retained native evidence.
 A frozen [2000-case native FGD grid](docs/fgd-native-grid.md) extends component
 coverage across CPU/GPU boundaries, types and historical distributions without
 changing the score port or claiming full scheduler parity.
+
+A [native Synergy allocation/progress fixture](docs/native-synergy-fixture.md)
+executes original Cluster/Job methods under declared compatibility controls,
+including fair-share fallback, peer reallocation and integer round accounting.
+It is separate from full scheduler execution and a future FlexFrag adapter.

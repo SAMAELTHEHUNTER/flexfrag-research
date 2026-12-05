@@ -1,0 +1,2 @@
+# Optional isolated native-component fixture only; not a core dependency.
+numpy==2.2.6

@@ -217,3 +217,23 @@ See [FGD adapter](fgd-adapter.md).
   fixtures and the separately declared common baseline/workload protocol.
 
 See [frozen native FGD grid](fgd-native-grid.md).
+
+## Native Synergy allocation/progress semantics
+
+- Added `synergy-allocation-progress-v1`: eight synthetic cases and eleven state
+  snapshots executing the original pinned Cluster/Job methods. Independent
+  oracles cover fair/demand allocation, own/peer fair-share tuning, release,
+  integer round flooring and completion clipping.
+- Native execution uses isolated Python 3.10/NumPy 2.2.6 with a declared Mapping
+  alias and a fail-on-access disabled-NUMA guard. Original method bodies remain
+  unchanged; all imported native module bytes are reconciled with the commit,
+  and source integrity is checked before and after even on failure.
+- This advances baseline semantics in item 8. Synthetic speedup inputs are not
+  measured CPU/memory profiles; learning goodput remains null. Full scheduler
+  execution, adapter parity and comparison readiness remain unverified.
+- Next: an explicit constrained Synergy adapter round/progress contract checked
+  against retained native evidence, followed by common-runner accounting;
+  Sia's learning-to-fixed-work adaptation and shared evaluation protocol remain
+  separate open gates. Broader profiling and physical thesis goals are unchanged.
+
+See [native Synergy fixture](native-synergy-fixture.md).
